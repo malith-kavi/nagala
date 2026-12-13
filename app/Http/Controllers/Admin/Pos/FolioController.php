@@ -31,7 +31,7 @@ class FolioController extends Controller
             ...$this->folioData($booking),
             // A closure, so saving items or payments (which reload only the bill) skips the menu query.
             'categories' => fn () => PosCategory::ordered()->where('is_active', true)
-                ->with(['items' => fn ($q) => $q->where('is_active', true)->ordered()->select('id', 'pos_category_id', 'name', 'price', 'cover_image')])
+                ->with(['items' => fn ($q) => $q->where('is_active', true)->ordered()->select('id', 'pos_category_id', 'name', 'price', 'track_stock', 'stock', 'cover_image')])
                 ->get(['id', 'name']),
         ]);
     }

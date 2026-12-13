@@ -6,8 +6,10 @@ use App\Http\Controllers\Admin\Concerns\ManagesUploads;
 use App\Http\Controllers\Controller;
 use App\Models\PosCategory;
 use App\Models\PosItem;
+use App\Models\PosStockMovement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -68,14 +70,18 @@ class ItemController extends Controller
             'pos_category_id' => ['required', 'exists:pos_categories,id'],
             'name' => ['required', 'string', 'max:120'],
             'price' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'track_stock' => ['boolean'],
+            'stock' => [Rule::requiredIf(fn () => $request->boolean('track_stock')), 'nullable', 'integer', 'min:0', 'max:1000000'],
+            'stock_seen' => ['nullable', 'integer'],
             'is_active' => ['boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'cover_image' => ['nullable', ...$this->imageRule()],
-        ], $this->imageMessages());
+        ], [...$this->imageMessages(), 'stock.required' => 'Enter how many are in stock.']);
 
         $this->savingPhotos(function () use ($request, $item, $data) {
             $item->fill([
-                ...collect($data)->except('cover_image')->all(),
+                ...collect($data)->except(['cover_image', 'stock', 'stock_seen'])->all(),
+                'track_stock' => $request->boolean('track_stock'),
                 'sort_order' => (int) ($data['sort_order'] ?? 0),
             ]);
 
@@ -83,6 +89,16 @@ class ItemController extends Controller
             $this->syncCoverImage($request, $item, 'pos-items');
 
             $item->save();
+
+            // Record what the person changed as an adjustment. The form sends the count it opened
+            // with, so sales rung up while it was open are kept, and saving an untouched count changes nothing.
+            if ($item->track_stock) {
+                $current = (int) PosItem::whereKey($item->id)->lockForUpdate()->value('stock');
+                $change = isset($data['stock_seen'])
+                    ? (int) $data['stock'] - (int) $data['stock_seen']
+                    : (int) $data['stock'] - $current;
+                $item->moveStock($change, PosStockMovement::TYPE_ADJUST, ['user_id' => $request->user()->id]);
+            }
         });
     }
 }

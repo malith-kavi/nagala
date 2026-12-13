@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\Payment;
+use App\Models\PosItem;
+use App\Models\PosStockMovement;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +82,7 @@ class ReportController extends Controller
             ->get(['id', 'number', 'type', 'total', 'void_reason', 'voided_by', 'voided_at']);
 
         return Inertia::render('Admin/Pos/Reports', [
+            'stock' => $this->stock($range),
             'filters' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
             'summary' => [
                 'restaurant_bills' => (int) ($restaurant->count ?? 0),
@@ -114,5 +117,53 @@ class ReportController extends Controller
             ]),
             'voided' => $voided,
         ]);
+    }
+
+    /**
+     * Each item that keeps a stock count: what it had when the range began, what was added or
+     * corrected on the item form, what was sold (less what came back from voids), and what was left.
+     *
+     * @param  array{0: string, 1: string}  $range
+     */
+    private function stock(array $range): array
+    {
+        [$from, $to] = $range;
+        $adjust = PosStockMovement::TYPE_ADJUST;
+
+        $moves = PosStockMovement::query()
+            ->where('created_at', '<=', $to)
+            ->selectRaw('pos_item_id')
+            ->selectRaw('sum(case when created_at < ? then quantity else 0 end) as opening', [$from])
+            ->selectRaw('sum(case when created_at >= ? and type = ? then quantity else 0 end) as adjusted', [$from, $adjust])
+            ->selectRaw('sum(case when created_at >= ? and type <> ? then quantity else 0 end) as sold', [$from, $adjust])
+            ->groupBy('pos_item_id')
+            ->get()
+            ->keyBy('pos_item_id');
+
+        return PosItem::query()
+            ->where('track_stock', true)
+            ->with('category:id,name,sort_order')
+            ->get(['id', 'pos_category_id', 'name', 'stock', 'sort_order'])
+            ->sortBy(fn (PosItem $i) => [$i->category?->sort_order ?? 0, $i->category?->name, $i->sort_order, $i->name])
+            ->values()
+            ->map(function (PosItem $item) use ($moves) {
+                $m = $moves->get($item->id);
+                $opening = (int) ($m->opening ?? 0);
+                $adjusted = (int) ($m->adjusted ?? 0);
+                // Sales are stored as negative movements and returns as positive ones.
+                $sold = -(int) ($m->sold ?? 0);
+
+                return [
+                    'id' => $item->id,
+                    'name' => $item->name,
+                    'category' => $item->category?->name,
+                    'opening' => $opening,
+                    'adjusted' => $adjusted,
+                    'sold' => $sold,
+                    'closing' => $opening + $adjusted - $sold,
+                    'now' => $item->stock,
+                ];
+            })
+            ->all();
     }
 }

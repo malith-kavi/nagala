@@ -10,6 +10,10 @@ export default function ItemForm({ item, categories, defaultCategory }) {
         pos_category_id: item?.pos_category_id ?? defaultCategory ?? categories[0]?.id ?? '',
         name: item?.name ?? '',
         price: item?.price ?? '',
+        track_stock: item?.track_stock ?? false,
+        stock: item?.track_stock ? item.stock : '',
+        // The count the form opened with: the server applies only what is changed here.
+        stock_seen: item?.stock ?? 0,
         is_active: item?.is_active ?? true,
         sort_order: item?.sort_order ?? 0,
         cover_image: null,
@@ -57,6 +61,35 @@ export default function ItemForm({ item, categories, defaultCategory }) {
                                     onChange={(e) => setData('sort_order', e.target.value)}
                                 />
                             </Field>
+                        </div>
+                        <div className="rounded-lg border border-stone-200 p-4">
+                            <label className="flex items-center gap-2 text-sm font-medium text-stone-800">
+                                <input
+                                    type="checkbox"
+                                    className="rounded text-forest-700"
+                                    checked={data.track_stock}
+                                    onChange={(e) => setData('track_stock', e.target.checked)}
+                                />
+                                Keep a stock count
+                            </label>
+                            <p className="ml-6 mt-0.5 text-xs text-stone-500">For things you count, like bottled drinks. Each sale takes one off.</p>
+                            {data.track_stock && (
+                                <div className="ml-6 mt-3 max-w-[200px]">
+                                    <Field
+                                        label="In stock now *"
+                                        error={errors.stock}
+                                        hint={item?.track_stock ? 'Change it after a delivery or a count' : null}
+                                    >
+                                        <input
+                                            className="input"
+                                            inputMode="numeric"
+                                            autoFocus={!item?.track_stock}
+                                            value={data.stock}
+                                            onChange={(e) => setData('stock', e.target.value.replace(/[^\d]/g, ''))}
+                                        />
+                                    </Field>
+                                </div>
+                            )}
                         </div>
                         <label className="flex items-center gap-2 text-sm">
                             <input

@@ -144,7 +144,15 @@ function Category({ category, first, last, onMove }) {
                             <span className={`truncate text-sm ${item.is_active ? 'text-stone-900' : 'text-stone-400 line-through'}`}>{item.name}</span>
                         </span>
                         <div className="flex items-center gap-1">
-                            <span className="mr-2 text-sm font-semibold">{formatLKR(item.price)}</span>
+                            {item.track_stock && (
+                                <span
+                                    className={`rounded px-1.5 py-0.5 text-xs font-medium tabular-nums ${item.stock > 0 ? 'bg-forest-50 text-forest-800' : 'bg-red-50 text-red-700'}`}
+                                    title="In stock"
+                                >
+                                    {item.stock} in stock
+                                </span>
+                            )}
+                            <span className="mx-2 text-sm font-semibold">{formatLKR(item.price)}</span>
                             <Link
                                 href={route('admin.pos.items.edit', item.id)}
                                 className="rounded-md p-1.5 text-forest-700 hover:bg-forest-50"

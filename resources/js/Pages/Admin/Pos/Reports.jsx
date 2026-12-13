@@ -3,7 +3,7 @@ import { addDays, formatDate, formatLKR, toISODate } from '@/lib/format';
 import { Link, router } from '@inertiajs/react';
 import { Printer } from 'lucide-react';
 
-export default function Reports({ filters, summary, payments, byItem, byCategory, openFolios, voided }) {
+export default function Reports({ filters, summary, payments, byItem, byCategory, openFolios, voided, stock }) {
     const apply = (changes) => router.get(route('admin.pos.reports'), { ...filters, ...changes }, { preserveState: true, replace: true });
     const today = toISODate(new Date());
     const monthStart = today.slice(0, 8) + '01';
@@ -140,6 +140,36 @@ export default function Reports({ filters, summary, payments, byItem, byCategory
                     </Table>
                 </div>
             </div>
+
+            {stock.length > 0 && (
+                <div className="mt-6">
+                    <Table
+                        title="Stock"
+                        note={`items that keep a count · ${formatDate(filters.from, { day: 'numeric', month: 'short' })} – ${formatDate(filters.to, { day: 'numeric', month: 'short' })}`}
+                        head={['Item', 'At start', 'Added / adjusted', 'Sold', 'At end']}
+                        empty="No items keep a stock count."
+                    >
+                        {stock.map((s) => (
+                            <tr key={s.id}>
+                                <td className="px-4 py-2.5">
+                                    <Link href={route('admin.pos.items.edit', s.id)} className="font-medium text-forest-700 hover:underline">
+                                        {s.name}
+                                    </Link>
+                                    {s.category && <span className="block text-xs text-stone-500">{s.category}</span>}
+                                </td>
+                                <td className="px-4 py-2.5 text-right tabular-nums">{s.opening}</td>
+                                <td className="px-4 py-2.5 text-right tabular-nums text-stone-600">
+                                    {s.adjusted > 0 ? `+${s.adjusted}` : s.adjusted < 0 ? `−${-s.adjusted}` : '–'}
+                                </td>
+                                <td className="px-4 py-2.5 text-right tabular-nums">{s.sold || '–'}</td>
+                                <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${s.closing > 0 ? 'text-stone-900' : 'text-red-600'}`}>
+                                    {s.closing}
+                                </td>
+                            </tr>
+                        ))}
+                    </Table>
+                </div>
+            )}
         </AdminLayout>
     );
 }

@@ -112,7 +112,10 @@ export default function ItemPicker({ categories, onPick, compact = false, quanti
                             )}
                             <span className="flex flex-1 flex-col justify-between p-3">
                                 <span className={`text-sm font-medium leading-snug text-stone-900 ${withPhotos ? 'line-clamp-2' : 'pr-6'}`}>{item.name}</span>
-                                <span className="mt-1 text-sm font-semibold tabular-nums text-forest-700">{formatLKR(item.price)}</span>
+                                <span className="mt-1 flex items-baseline justify-between gap-2">
+                                    <span className="text-sm font-semibold tabular-nums text-forest-700">{formatLKR(item.price)}</span>
+                                    {item.track_stock && <StockLeft left={item.stock - qty} />}
+                                </span>
                             </span>
                             {qty > 0 && (
                                 <span className="absolute right-2 top-2 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-forest-700 px-1.5 text-xs font-bold text-white shadow ring-2 ring-white">
@@ -128,4 +131,10 @@ export default function ItemPicker({ categories, onPick, compact = false, quanti
             </div>
         </div>
     );
+}
+
+/** What will be left once this order goes through. Selling past zero is allowed, so the count can be out of date. */
+function StockLeft({ left }) {
+    if (left <= 0) return <span className="text-xs font-semibold text-red-600">{left === 0 ? 'None left' : `${left} left`}</span>;
+    return <span className={`text-xs tabular-nums ${left <= 5 ? 'font-semibold text-amber-700' : 'text-stone-500'}`}>{left} left</span>;
 }

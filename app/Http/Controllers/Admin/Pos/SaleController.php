@@ -25,7 +25,7 @@ class SaleController extends Controller
 
         return Inertia::render('Admin/Pos/Sale', [
             'categories' => PosCategory::ordered()->where('is_active', true)
-                ->with(['items' => fn ($q) => $q->where('is_active', true)->ordered()->select('id', 'pos_category_id', 'name', 'price', 'cover_image')])
+                ->with(['items' => fn ($q) => $q->where('is_active', true)->ordered()->select('id', 'pos_category_id', 'name', 'price', 'track_stock', 'stock', 'cover_image')])
                 ->get(['id', 'name']),
             'stays' => self::inHouseStays(),
             'customers' => PosCustomer::orderBy('name')->get(['id', 'name', 'phone', 'email']),

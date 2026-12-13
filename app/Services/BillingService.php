@@ -6,8 +6,10 @@ use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\Booking;
 use App\Models\PosItem;
+use App\Models\PosStockMovement;
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -130,6 +132,7 @@ class BillingService
             if ($line->kind === BillItem::KIND_ROOM) {
                 throw ValidationException::withMessages(['line' => 'The room charge cannot be removed.']);
             }
+            $this->returnStock(PosStockMovement::query()->where('bill_item_id', $line->id), $folio->id);
             $line->delete();
 
             return $folio->recalculate();
@@ -223,6 +226,8 @@ class BillingService
                 'voided_at' => now(),
             ])->save();
 
+            $this->returnStock(PosStockMovement::query()->where('bill_id', $bill->id), $bill->id);
+
             if ($bill->type === Bill::TYPE_RESTAURANT && $bill->booking_id) {
                 $bill->booking?->folio?->recalculate();
             }
@@ -256,7 +261,7 @@ class BillingService
         }
 
         foreach ($lines as ['item' => $item, 'price' => $price, 'quantity' => $quantity]) {
-            $bill->items()->create([
+            $billItem = $bill->items()->create([
                 'pos_item_id' => $item->id,
                 'kind' => BillItem::KIND_ITEM,
                 'description' => $item->name,
@@ -265,6 +270,24 @@ class BillingService
                 'quantity' => $quantity,
                 'line_total' => $price * $quantity,
             ]);
+
+            // Items that keep a count are taken off it. A sale is never refused for want of stock.
+            if ($item->track_stock) {
+                $item->moveStock(-$quantity, PosStockMovement::TYPE_SALE, ['bill_id' => $bill->id, 'bill_item_id' => $billItem->id]);
+            }
+        }
+    }
+
+    /**
+     * Put back the stock that the given movements took, item by item. Worked out from what was
+     * recorded, so it is right even if an item has stopped keeping a count since.
+     */
+    private function returnStock(Builder $movements, int $billId): void
+    {
+        $taken = $movements->selectRaw('pos_item_id, sum(quantity) as net')->groupBy('pos_item_id')->pluck('net', 'pos_item_id');
+
+        foreach (PosItem::whereIn('id', $taken->keys())->get() as $item) {
+            $item->moveStock(-(int) $taken[$item->id], PosStockMovement::TYPE_RETURN, ['bill_id' => $billId]);
         }
     }
 
