@@ -2,6 +2,7 @@ import SourceBadge from '@/Components/Admin/SourceBadge';
 import StatusBadge from '@/Components/Admin/StatusBadge';
 import Modal from '@/Components/Modal';
 import DiscountInput from '@/Components/Pos/DiscountInput';
+import InvoiceModal from '@/Components/Pos/InvoiceModal';
 import ItemPicker from '@/Components/Pos/ItemPicker';
 import { toAmount } from '@/Components/Pos/money';
 import PaymentRows, { newPayment } from '@/Components/Pos/PaymentRows';
@@ -16,7 +17,7 @@ import { useState } from 'react';
 export default function Folio({ booking, folio, chargedBills, categories, methods }) {
     const { errors } = usePage().props;
     const open = folio.status === 'open';
-    const [modal, setModal] = useState(null); // 'items' | 'pay'
+    const [modal, setModal] = useState(null); // 'items' | 'pay' | 'invoice'
     const [cart, setCart] = useState([]);
     const [payments, setPayments] = useState([]);
     const [discount, setDiscount] = useState({ type: folio.discount_type || 'amount', value: folio.discount_value ? String(folio.discount_value) : '' });
@@ -86,12 +87,13 @@ export default function Folio({ booking, folio, chargedBills, categories, method
             title={`Room bill · ${booking.name}`}
             actions={
                 <>
-                    <Link
-                        href={route('admin.pos.folio.invoice', booking.id)}
+                    <button
+                        type="button"
+                        onClick={() => setModal('invoice')}
                         className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50"
                     >
                         <FileText className="h-4 w-4" /> A4 invoice
-                    </Link>
+                    </button>
                     <PrintButton href={route('admin.pos.folio.print', booking.id)} label="Print bill" />
                 </>
             }
@@ -272,6 +274,15 @@ export default function Folio({ booking, folio, chargedBills, categories, method
                     </section>
                 </div>
             </div>
+
+            <InvoiceModal
+                show={modal === 'invoice'}
+                onClose={() => setModal(null)}
+                booking={booking}
+                folio={folio}
+                chargedBills={chargedBills}
+                methods={methods}
+            />
 
             <Modal show={modal === 'pay'} onClose={() => !processing && setModal(null)} maxWidth="lg">
                 <div className="p-6">

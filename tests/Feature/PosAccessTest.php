@@ -64,6 +64,27 @@ class PosAccessTest extends TestCase
             ->assertRedirect(route('admin.pos.sale', absolute: false));
     }
 
+    public function test_cashier_is_not_sent_back_to_an_admin_only_page_after_login(): void
+    {
+        $user = $this->cashier();
+
+        // Typing /admin to reach the login form saves it as the page to return to.
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.pos.sale', absolute: false));
+    }
+
+    public function test_cashier_is_sent_back_to_a_pos_page_after_login(): void
+    {
+        $user = $this->cashier();
+
+        $this->get(route('admin.pos.bills.index'))->assertRedirect(route('login'));
+
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.pos.bills.index'));
+    }
+
     public function test_admin_can_create_a_cashier_account(): void
     {
         $this->actingAs(User::factory()->create(['is_admin' => true]))
