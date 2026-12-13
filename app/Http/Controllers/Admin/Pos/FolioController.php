@@ -12,6 +12,7 @@ use App\Models\PosCategory;
 use App\Services\BillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,7 +29,8 @@ class FolioController extends Controller
 
         return Inertia::render('Admin/Pos/Folio', [
             ...$this->folioData($booking),
-            'categories' => PosCategory::ordered()->where('is_active', true)
+            // A closure, so saving items or payments (which reload only the bill) skips the menu query.
+            'categories' => fn () => PosCategory::ordered()->where('is_active', true)
                 ->with(['items' => fn ($q) => $q->where('is_active', true)->ordered()->select('id', 'pos_category_id', 'name', 'price', 'cover_image')])
                 ->get(['id', 'name']),
         ]);
@@ -41,6 +43,14 @@ class FolioController extends Controller
         }
 
         return Inertia::render('Admin/Pos/Invoice', $this->folioData($booking));
+    }
+
+    /** The room bill as an 80 mm thermal slip. */
+    public function print(Booking $booking): View
+    {
+        abort_unless($booking->folio, 404);
+
+        return view('pos.print.folio', $this->folioData($booking));
     }
 
     public function addItems(Request $request, Booking $booking, BillingService $billing): RedirectResponse
@@ -93,7 +103,7 @@ class FolioController extends Controller
             'chargedBills' => Bill::where('booking_id', $booking->id)
                 ->where('type', Bill::TYPE_RESTAURANT)
                 ->whereIn('status', [Bill::STATUS_CHARGED, Bill::STATUS_SETTLED])
-                ->with('items:id,bill_id,description,quantity,line_total')
+                ->with('items:id,bill_id,description,quantity,unit_price,line_total')
                 ->oldest('id')
                 ->get(['id', 'number', 'status', 'subtotal', 'discount_amount', 'total', 'created_at']),
             'methods' => Payment::METHODS,

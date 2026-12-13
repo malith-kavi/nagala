@@ -1,6 +1,9 @@
 export const formatLKR = (amount) =>
     `LKR ${Number(amount || 0).toLocaleString('en-LK', { maximumFractionDigits: 0 })}`;
 
+/** Stock quantities: up to two decimals, e.g. "2.5" or "1,200". */
+export const formatQty = (n) => Number(n || 0).toLocaleString('en-LK', { maximumFractionDigits: 2 });
+
 export const formatDate = (value, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => {
     if (!value) return '';
     const [y, m, d] = String(value).slice(0, 10).split('-').map(Number);

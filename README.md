@@ -1,3 +1,21 @@
+# Nagala Eco Cottage
+
+## Deploying
+
+After uploading a new build to the server, run:
+
+```bash
+php artisan migrate --force
+php artisan optimize   # caches config, routes, views and events so each request starts faster
+```
+
+Run `php artisan optimize:clear` first if you changed `.env` on the server.
+
+For speed on shared hosting, the production `.env` should use `SESSION_DRIVER=file` and
+`CACHE_STORE=file` (see `.env.example`). Switching the session driver signs everyone out once.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

@@ -47,6 +47,13 @@ router.on('before', (event) => {
     if (visit.method === 'get' && !visit.prefetch && !visit.async && opensPage(visit)) stopPagePhotos();
 });
 router.on('beforeUpdate', forgetPagePhotos);
+
+// Pages prefetched from the admin sidebar are kept for a short while. After any save (a sale, a
+// check-in, a payment) those copies may be out of date, so drop them all and fetch afresh.
+router.on('finish', (event) => {
+    const { visit } = event.detail;
+    if (visit.method !== 'get' && visit.completed) router.flushAll();
+});
 router.on('finish', (event) => event.detail.visit.cancelled && resumePagePhotos());
 router.on('exception', resumePagePhotos);
 router.on('invalid', resumePagePhotos);

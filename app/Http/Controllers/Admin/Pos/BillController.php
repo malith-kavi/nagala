@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Services\BillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -56,6 +57,19 @@ class BillController extends Controller
         }
 
         return Inertia::render('Admin/Pos/Receipt', [
+            'bill' => $this->loadBill($bill),
+            'methods' => Payment::METHODS,
+        ]);
+    }
+
+    /** The bill as an 80 mm thermal slip, printed from a hidden frame (or shown as the receipt preview). */
+    public function print(Bill $bill): View|RedirectResponse
+    {
+        if ($bill->type === Bill::TYPE_ROOM && $bill->booking_id) {
+            return redirect()->route('admin.pos.folio.print', $bill->booking_id);
+        }
+
+        return view('pos.print.bill', [
             'bill' => $this->loadBill($bill),
             'methods' => Payment::METHODS,
         ]);

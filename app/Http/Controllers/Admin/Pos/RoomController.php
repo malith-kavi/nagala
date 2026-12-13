@@ -80,7 +80,8 @@ class RoomController extends Controller
             'date' => $day,
             'today' => $today->toDateString(),
             'days' => $this->dayStrip($date->subDays(3), $cottages->sum('units')),
-            'customers' => PosCustomer::orderBy('name')->get(['id', 'name', 'phone', 'email']),
+            // A closure, so changing the date (which reloads only the room data) skips it.
+            'customers' => fn () => PosCustomer::orderBy('name')->get(['id', 'name', 'phone', 'email']),
         ]);
     }
 
@@ -234,6 +235,7 @@ class RoomController extends Controller
     {
         $billing->checkOut($booking);
 
-        return redirect()->route('admin.pos.folio.show', $booking)->with('success', "{$booking->name} is checked out.");
+        // The till prints the closed room bill for the guest straight away.
+        return redirect()->route('admin.pos.folio.show', [$booking, 'print' => 1])->with('success', "{$booking->name} is checked out.");
     }
 }

@@ -2,12 +2,12 @@ import { EmptyState, StatCard } from '@/Components/Admin/ui';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, router } from '@inertiajs/react';
-import { BedDouble, CalendarCheck, CalendarClock, CalendarDays, Check, Inbox, Mail, Plus, Receipt, ShoppingCart, Wallet, X } from 'lucide-react';
+import { BedDouble, CalendarCheck, CalendarClock, CalendarDays, Check, Mail, Plus, Receipt, ShoppingCart, Wallet, X } from 'lucide-react';
 
 const setStatus = (booking, status) =>
     router.patch(route('admin.bookings.status', booking.id), { status, notify: true }, { preserveScroll: true });
 
-export default function Dashboard({ stats, pendingBookings, upcomingBookings, recentMessages }) {
+export default function Dashboard({ stats, pendingBookings, upcomingBookings }) {
     return (
         <AdminLayout title="Dashboard">
             <div className="mb-6 flex flex-wrap gap-2">
@@ -88,31 +88,6 @@ export default function Dashboard({ stats, pendingBookings, upcomingBookings, re
                                         </span>
                                         <span className="text-right text-sm font-medium text-forest-700">{formatDate(b.check_in)}</span>
                                     </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
-
-                <section className="admin-panel p-5 xl:col-span-2">
-                    <div className="flex items-center justify-between">
-                        <h2 className="font-semibold text-stone-900">Recent messages</h2>
-                        <Link href={route('admin.messages.index')} className="text-sm text-forest-700 hover:underline">
-                            View all
-                        </Link>
-                    </div>
-                    {recentMessages.length === 0 ? (
-                        <EmptyState icon={Inbox}>No messages yet.</EmptyState>
-                    ) : (
-                        <ul className="mt-3 divide-y divide-stone-100">
-                            {recentMessages.map((m) => (
-                                <li key={m.id} className="py-3">
-                                    <p className="text-sm">
-                                        <span className={`font-medium ${m.read_at ? 'text-stone-700' : 'text-stone-900'}`}>{m.name}</span>
-                                        {!m.read_at && <span className="ml-2 rounded bg-sky-100 px-1.5 text-xs text-sky-700">new</span>}
-                                        <span className="ml-2 text-xs text-stone-500">{formatDate(m.created_at)}</span>
-                                    </p>
-                                    <p className="truncate text-sm text-stone-600">{m.subject ? `${m.subject} — ` : ''}{m.message}</p>
                                 </li>
                             ))}
                         </ul>

@@ -19,7 +19,14 @@ export default function Rooms({ cottages, date, today, days, customers }) {
     const isToday = date === today;
     const isPast = date < today;
 
-    const go = (d) => router.get(route('admin.pos.rooms.index'), d === today ? {} : { date: d }, { preserveScroll: true, preserveState: true, replace: true });
+    const go = (d) =>
+        router.get(route('admin.pos.rooms.index'), d === today ? {} : { date: d }, {
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+            // Only the night's data changes; the customer list and settings stay as they are.
+            only: ['cottages', 'date', 'days'],
+        });
 
     const totals = cottages.reduce(
         (t, c) => ({

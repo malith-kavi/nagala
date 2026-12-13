@@ -5,6 +5,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import {
     BarChart3,
     BedDouble,
+    Boxes,
     CalendarDays,
     ChevronDown,
     ExternalLink,
@@ -27,6 +28,8 @@ import {
     Users,
     UsersRound,
     UtensilsCrossed,
+    Warehouse,
+    WifiOff,
     X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -61,6 +64,14 @@ const sections = [
             { label: 'Items', route: 'admin.pos.items.index', match: 'admin.pos.items.*', icon: Tags, admin: true },
             { label: 'Reports', route: 'admin.pos.reports', match: 'admin.pos.reports', icon: BarChart3, admin: true },
             { label: 'Staff', route: 'admin.staff.index', match: 'admin.staff.*', icon: UsersRound, admin: true },
+        ],
+    },
+    {
+        title: 'Store',
+        admin: true,
+        items: [
+            { label: 'Raw stock', route: 'admin.store.index', match: 'admin.store.index', icon: Warehouse },
+            { label: 'Store items', route: 'admin.store.items.index', match: 'admin.store.items.*', icon: Boxes },
         ],
     },
     {
@@ -100,6 +111,10 @@ function NavItem({ item, onNavigate, counts, collapsed }) {
     return (
         <Link
             href={route(item.route)}
+            // Fetch the page's data on hover (or as a tap starts), so the click opens it without a
+            // wait on a slow connection. Any save clears these copies (app.jsx), so they're never stale.
+            prefetch
+            cacheFor="30s"
             onClick={onNavigate}
             title={collapsed ? item.label + (count > 0 ? ` (${count})` : '') : undefined}
             aria-label={collapsed ? item.label : undefined}
@@ -209,11 +224,27 @@ function Sidebar({ onNavigate, collapsed = false }) {
     );
 }
 
+/** True while the device has no network connection. */
+function useOffline() {
+    const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+    useEffect(() => {
+        const update = () => setOffline(navigator.onLine === false);
+        window.addEventListener('online', update);
+        window.addEventListener('offline', update);
+        return () => {
+            window.removeEventListener('online', update);
+            window.removeEventListener('offline', update);
+        };
+    }, []);
+    return offline;
+}
+
 export default function AdminLayout({ title, actions, children }) {
     const [open, setOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(readCollapsed);
     const { auth } = usePage().props;
     const user = auth.user;
+    const offline = useOffline();
 
     useEffect(() => {
         try {
@@ -305,6 +336,12 @@ export default function AdminLayout({ title, actions, children }) {
                         )}
                     </div>
                 </header>
+                {offline && (
+                    <div role="status" className="sticky top-16 z-20 flex items-center gap-2 bg-red-600 px-4 py-2 text-sm font-medium text-white sm:px-6 print:hidden">
+                        <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        No internet connection. Changes won&rsquo;t save until it&rsquo;s back.
+                    </div>
+                )}
                 <main className="p-4 sm:p-6 lg:p-8 print:!p-0">{children}</main>
             </div>
             <div className="print:hidden">

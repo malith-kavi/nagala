@@ -46,6 +46,7 @@ class AdminAccessTest extends TestCase
             route('admin.packages.create'), route('admin.places.index'), route('admin.places.create'),
             route('admin.menu.index'), route('admin.menu.create'), route('admin.menu.edit', MenuSection::first()),
             route('admin.gallery.index'), route('admin.messages.index'), route('admin.settings.edit'),
+            route('admin.store.index'), route('admin.store.items.index'),
             route('profile.edit'),
         ] as $url) {
             $this->actingAs($admin)->get($url)->assertOk();

@@ -1,8 +1,9 @@
 import StatusBadge from '@/Components/Admin/StatusBadge';
+import PrintButton from '@/Components/Pos/PrintButton';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatLKR } from '@/lib/format';
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Ban, Printer } from 'lucide-react';
+import { ArrowLeft, Ban, Eye } from 'lucide-react';
 import { billDate } from './Index';
 
 export default function BillShow({ bill, methods }) {
@@ -21,9 +22,15 @@ export default function BillShow({ bill, methods }) {
         <AdminLayout
             title={`Bill ${bill.number}`}
             actions={
-                <Link href={route('admin.pos.bills.receipt', bill.id)} className="btn-primary px-4 py-2">
-                    <Printer className="h-4 w-4" /> Receipt
-                </Link>
+                <>
+                    <Link
+                        href={route('admin.pos.bills.receipt', bill.id)}
+                        className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50"
+                    >
+                        <Eye className="h-4 w-4" /> Receipt
+                    </Link>
+                    <PrintButton href={route('admin.pos.bills.print', bill.id)} />
+                </>
             }
         >
             <Link href={route('admin.pos.bills.index')} className="mb-4 inline-flex items-center gap-1 text-sm text-forest-700 hover:underline">
@@ -45,7 +52,12 @@ export default function BillShow({ bill, methods }) {
                         <tbody className="divide-y divide-stone-100">
                             {bill.items.map((l) => (
                                 <tr key={l.id}>
-                                    <td className="px-5 py-2.5">{l.description}</td>
+                                    <td className="px-5 py-2.5">
+                                        {l.description}
+                                        {l.list_price != null && (
+                                            <span className="ml-2 text-xs text-amber-700">price changed · menu {formatLKR(l.list_price)}</span>
+                                        )}
+                                    </td>
                                     <td className="px-5 py-2.5 text-right text-stone-500">
                                         {l.quantity} × {formatLKR(l.unit_price)}
                                     </td>

@@ -4,6 +4,7 @@ import SourceBadge from '@/Components/Admin/SourceBadge';
 import StatusBadge from '@/Components/Admin/StatusBadge';
 import { StatCard } from '@/Components/Admin/ui';
 import CustomerFormModal from '@/Components/Pos/CustomerFormModal';
+import PrintButton from '@/Components/Pos/PrintButton';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link } from '@inertiajs/react';
@@ -145,6 +146,9 @@ export default function CustomerShow({ customer, bookings, bills, stats }) {
                                     <th className="px-4 py-3">For</th>
                                     <th className="px-4 py-3 text-right">Total</th>
                                     <th className="px-4 py-3">Status</th>
+                                    <th className="w-12 px-2 py-3">
+                                        <span className="sr-only">Print</span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-stone-100">
@@ -164,11 +168,14 @@ export default function CustomerShow({ customer, bookings, bills, stats }) {
                                         <td className="px-4 py-3">
                                             <StatusBadge status={b.status} />
                                         </td>
+                                        <td className="px-2 py-2 text-right">
+                                            <PrintButton iconOnly href={route('admin.pos.bills.print', b.id)} label={`Print ${b.number}`} />
+                                        </td>
                                     </tr>
                                 ))}
                                 {bills.data.length === 0 && (
                                     <tr>
-                                        <td colSpan="5" className="px-4 py-8 text-center text-stone-500">
+                                        <td colSpan="6" className="px-4 py-8 text-center text-stone-500">
                                             No bills yet.
                                         </td>
                                     </tr>

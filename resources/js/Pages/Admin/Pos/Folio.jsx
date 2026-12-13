@@ -5,10 +5,12 @@ import DiscountInput from '@/Components/Pos/DiscountInput';
 import ItemPicker from '@/Components/Pos/ItemPicker';
 import { toAmount } from '@/Components/Pos/money';
 import PaymentRows, { newPayment } from '@/Components/Pos/PaymentRows';
+import PrintButton from '@/Components/Pos/PrintButton';
+import { autoPrintEnabled, PRINT_FAILED, printThermal, usePrintRequest } from '@/Components/Pos/thermalPrint';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Banknote, LogOut, Minus, Plus, Printer, Trash2, X } from 'lucide-react';
+import { Banknote, FileText, LogOut, Minus, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 
 export default function Folio({ booking, folio, chargedBills, categories, methods }) {
@@ -20,12 +22,22 @@ export default function Folio({ booking, folio, chargedBills, categories, method
     const [discount, setDiscount] = useState({ type: folio.discount_type || 'amount', value: folio.discount_value ? String(folio.discount_value) : '' });
     const [processing, setProcessing] = useState(false);
 
+    // Checkout comes back here with ?print=1: the closed room bill goes to the thermal printer.
+    usePrintRequest(() => {
+        if (!autoPrintEnabled()) return;
+        printThermal(route('admin.pos.folio.print', booking.id)).then((ok) => ok || window.alert(PRINT_FAILED));
+    });
+
     const opts = (onSuccess) => ({
         preserveScroll: true,
         onStart: () => setProcessing(true),
         onFinish: () => setProcessing(false),
         onSuccess,
     });
+    // Adding items, payments and discounts only change the bill, so only the bill comes back: the
+    // menu, settings and counts stay as they are, which keeps each save quick on a slow connection.
+    const BILL_ONLY = ['folio', 'chargedBills', 'flash', 'errors'];
+    const billOpts = (onSuccess) => ({ ...opts(onSuccess), only: BILL_ONLY });
 
     const addToCart = (item) =>
         setCart((c) =>
@@ -37,7 +49,7 @@ export default function Folio({ booking, folio, chargedBills, categories, method
         router.post(
             route('admin.pos.folio.items.store', booking.id),
             { cart: cart.map(({ id, quantity }) => ({ id, quantity })) },
-            opts(() => {
+            billOpts(() => {
                 setCart([]);
                 setModal(null);
             }),
@@ -54,14 +66,14 @@ export default function Folio({ booking, folio, chargedBills, categories, method
                     reference: p.reference || null,
                 })),
             },
-            opts(() => setModal(null)),
+            billOpts(() => setModal(null)),
         );
 
     const saveDiscount = () =>
         router.patch(
             route('admin.pos.folio.discount', booking.id),
             { discount_type: toAmount(discount.value) > 0 ? discount.type : null, discount_value: toAmount(discount.value) },
-            opts(),
+            billOpts(),
         );
 
     const checkOut = () => window.confirm(`Check out ${booking.name}?`) && router.post(route('admin.pos.stays.check-out', booking.id), {}, opts());
@@ -73,12 +85,15 @@ export default function Folio({ booking, folio, chargedBills, categories, method
         <AdminLayout
             title={`Room bill · ${booking.name}`}
             actions={
-                <Link
-                    href={route('admin.pos.folio.invoice', booking.id)}
-                    className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50"
-                >
-                    <Printer className="h-4 w-4" /> Invoice
-                </Link>
+                <>
+                    <Link
+                        href={route('admin.pos.folio.invoice', booking.id)}
+                        className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50"
+                    >
+                        <FileText className="h-4 w-4" /> A4 invoice
+                    </Link>
+                    <PrintButton href={route('admin.pos.folio.print', booking.id)} label="Print bill" />
+                </>
             }
         >
             <div className="grid max-w-6xl gap-6 lg:grid-cols-[1fr_340px]">
@@ -126,7 +141,7 @@ export default function Folio({ booking, folio, chargedBills, categories, method
                                                     type="button"
                                                     onClick={() =>
                                                         window.confirm(`Remove ${l.description}?`) &&
-                                                        router.delete(route('admin.pos.folio.items.destroy', [booking.id, l.id]), { preserveScroll: true })
+                                                        router.delete(route('admin.pos.folio.items.destroy', [booking.id, l.id]), { preserveScroll: true, only: BILL_ONLY })
                                                     }
                                                     className="rounded-md p-1.5 text-red-600 hover:bg-red-50"
                                                     aria-label={`Remove ${l.description}`}

@@ -52,10 +52,7 @@ class PosBillingTest extends TestCase
 
     public function test_cash_sale_uses_catalog_prices_and_records_change(): void
     {
-        $this->sale([
-            // A price sent by the till is ignored.
-            'cart' => [['id' => $this->rice->id, 'quantity' => 2, 'price' => 1], ['id' => $this->tea->id, 'quantity' => 2]],
-        ])->assertRedirect();
+        $this->sale()->assertRedirect();
 
         $bill = Bill::first();
         $this->assertSame(Bill::STATUS_PAID, $bill->status);
@@ -65,6 +62,61 @@ class PosBillingTest extends TestCase
         $this->assertSame(1500, $bill->payments->first()->change);
 
         $this->get(route('admin.pos.bills.receipt', $bill))->assertOk();
+    }
+
+    public function test_cashier_can_change_a_line_price_and_the_menu_price_is_kept(): void
+    {
+        $this->sale([
+            'cart' => [
+                ['id' => $this->rice->id, 'quantity' => 2, 'price' => 1200],
+                ['id' => $this->tea->id, 'quantity' => 1, 'price' => null],
+                ['id' => $this->tea->id, 'quantity' => 1, 'price' => 0],
+            ],
+            'payments' => [['method' => 'cash', 'amount' => 2650]],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $bill = Bill::with('items')->first();
+        $this->assertSame(2650, $bill->total);
+
+        $rice = $bill->items->firstWhere('pos_item_id', $this->rice->id);
+        $this->assertSame([1200, 1500, 2400], [$rice->unit_price, $rice->list_price, $rice->line_total]);
+
+        // The same item at two prices stays two lines; the one at the menu price has no list price.
+        $tea = $bill->items->where('pos_item_id', $this->tea->id)->sortBy('unit_price')->values();
+        $this->assertSame([[0, 250], [250, null]], $tea->map(fn ($l) => [$l->unit_price, $l->list_price])->all());
+
+        // The menu itself is unchanged.
+        $this->assertSame(1500, $this->rice->fresh()->price);
+    }
+
+    public function test_line_price_must_be_a_whole_positive_amount(): void
+    {
+        $this->sale(['cart' => [['id' => $this->rice->id, 'quantity' => 1, 'price' => -5]]])->assertSessionHasErrors('cart.0.price');
+        $this->sale(['cart' => [['id' => $this->rice->id, 'quantity' => 1, 'price' => 'free']]])->assertSessionHasErrors('cart.0.price');
+        $this->assertSame(0, Bill::count());
+    }
+
+    public function test_sale_opens_the_receipt_to_print_and_the_slip_renders(): void
+    {
+        $this->sale()->assertRedirect(route('admin.pos.bills.receipt', [Bill::first(), 'print' => 1]));
+        $bill = Bill::first();
+
+        $this->get(route('admin.pos.bills.print', $bill))
+            ->assertOk()
+            ->assertSee('class="slip"', false)
+            ->assertSee($bill->number)
+            ->assertSee('Rice &amp; Curry', false)
+            ->assertSee('3,500');
+    }
+
+    public function test_print_slips_are_for_pos_users_only(): void
+    {
+        $this->sale();
+        $bill = Bill::first();
+        auth()->logout();
+
+        $this->get(route('admin.pos.bills.print', $bill))->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->get(route('admin.pos.bills.print', $bill))->assertForbidden();
     }
 
     public function test_split_payments_must_add_up_to_the_total(): void

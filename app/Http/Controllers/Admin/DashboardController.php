@@ -34,7 +34,6 @@ class DashboardController extends Controller
             'pendingBookings' => Booking::with('cottage:id,name')->where('status', Booking::STATUS_PENDING)->oldest()->take(8)->get(),
             'upcomingBookings' => Booking::with('cottage:id,name')->where('status', Booking::STATUS_CONFIRMED)
                 ->where('check_in', '>=', $today)->orderBy('check_in')->take(8)->get(),
-            'recentMessages' => ContactMessage::latest()->take(5)->get(),
         ]);
     }
 }

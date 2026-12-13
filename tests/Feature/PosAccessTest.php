@@ -39,7 +39,7 @@ class PosAccessTest extends TestCase
     {
         $this->actingAs($this->cashier());
 
-        foreach (['admin.dashboard', 'admin.cottages.index', 'admin.settings.edit', 'admin.bookings.index', 'admin.pos.items.index', 'admin.pos.reports', 'admin.staff.index'] as $name) {
+        foreach (['admin.dashboard', 'admin.cottages.index', 'admin.settings.edit', 'admin.bookings.index', 'admin.pos.items.index', 'admin.pos.reports', 'admin.staff.index', 'admin.store.index', 'admin.store.items.index'] as $name) {
             $this->get(route($name))->assertForbidden();
         }
 

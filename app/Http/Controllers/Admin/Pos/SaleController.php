@@ -63,7 +63,8 @@ class SaleController extends Controller
             ? "Bill {$bill->number} charged to {$bill->booking->name}'s room."
             : "Bill {$bill->number} paid.";
 
-        return redirect()->route('admin.pos.bills.receipt', $bill)->with('success', $message);
+        // print=1 has the receipt page send the slip to the printer once, as soon as it opens.
+        return redirect()->route('admin.pos.bills.receipt', [$bill, 'print' => 1])->with('success', $message);
     }
 
     /** Guests staying now, for "charge to room". */

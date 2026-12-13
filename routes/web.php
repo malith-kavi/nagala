@@ -79,6 +79,13 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('settings', [Admin\SettingsController::class, 'update'])->name('settings.update');
 
     Route::resource('staff', Admin\StaffController::class)->parameters(['staff' => 'user'])->except('show');
+
+    // Raw stock store: purchases are only added, never edited or deducted.
+    Route::get('store', [Admin\StoreController::class, 'index'])->name('store.index');
+    Route::post('store/entries', [Admin\StoreController::class, 'store'])->name('store.entries.store');
+    Route::get('store/items', [Admin\StoreItemController::class, 'index'])->name('store.items.index');
+    Route::post('store/items', [Admin\StoreItemController::class, 'store'])->name('store.items.store');
+    Route::put('store/items/{item}', [Admin\StoreItemController::class, 'update'])->name('store.items.update');
 });
 
 /*
@@ -93,6 +100,7 @@ Route::middleware(['auth', 'pos'])->prefix('admin/pos')->name('admin.pos.')->gro
     Route::get('bills', [Pos\BillController::class, 'index'])->name('bills.index');
     Route::get('bills/{bill}', [Pos\BillController::class, 'show'])->name('bills.show');
     Route::get('bills/{bill}/receipt', [Pos\BillController::class, 'receipt'])->name('bills.receipt');
+    Route::get('bills/{bill}/print', [Pos\BillController::class, 'print'])->name('bills.print');
 
     Route::get('rooms', [Pos\RoomController::class, 'index'])->name('rooms.index');
     Route::get('rooms/availability', [Pos\RoomController::class, 'availability'])->name('rooms.availability');
@@ -102,6 +110,7 @@ Route::middleware(['auth', 'pos'])->prefix('admin/pos')->name('admin.pos.')->gro
 
     Route::get('stays/{booking}/folio', [Pos\FolioController::class, 'show'])->name('folio.show');
     Route::get('stays/{booking}/invoice', [Pos\FolioController::class, 'invoice'])->name('folio.invoice');
+    Route::get('stays/{booking}/folio/print', [Pos\FolioController::class, 'print'])->name('folio.print');
     Route::post('stays/{booking}/folio/items', [Pos\FolioController::class, 'addItems'])->name('folio.items.store');
     Route::delete('stays/{booking}/folio/items/{line}', [Pos\FolioController::class, 'removeItem'])->name('folio.items.destroy');
     Route::post('stays/{booking}/folio/payments', [Pos\FolioController::class, 'addPayments'])->name('folio.payments.store');

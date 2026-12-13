@@ -10,7 +10,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { BedDouble, Banknote, ChevronUp, Minus, Plus, ShoppingCart, Trash2, UserPlus, UtensilsCrossed, X } from 'lucide-react';
+import { BedDouble, Banknote, ChevronUp, Minus, Pencil, Plus, RotateCcw, ShoppingCart, Trash2, UserPlus, UtensilsCrossed, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 const TABS = [
@@ -20,6 +20,7 @@ const TABS = [
 const initialTab = () => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'booking' ? 'booking' : 'food');
 
 // The order survives a reload or a wander to another page, until it is billed.
+// A cart line is { id, name, price (menu), quantity, customPrice (this order only, or null) }.
 const STORAGE_KEY = 'pos-cart';
 const emptyOrder = { cart: [], customerId: '', discount: { type: 'amount', value: '' }, notes: '' };
 const loadOrder = () => {
@@ -53,7 +54,12 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
         const prices = new Map(categories.flatMap((c) => c.items).map((i) => [i.id, i]));
         setOrder((o) => ({
             ...o,
-            cart: o.cart.filter((l) => prices.has(l.id)).map((l) => ({ ...l, name: prices.get(l.id).name, price: prices.get(l.id).price })),
+            cart: o.cart
+                .filter((l) => prices.has(l.id))
+                .map((l) => {
+                    const price = prices.get(l.id).price;
+                    return { ...l, name: prices.get(l.id).name, price, customPrice: l.customPrice === price ? null : (l.customPrice ?? null) };
+                }),
         }));
     }, [categories]);
 
@@ -68,7 +74,7 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
 
     const quantities = useMemo(() => Object.fromEntries(cart.map((l) => [l.id, l.quantity])), [cart]);
     const itemCount = cart.reduce((t, l) => t + l.quantity, 0);
-    const subtotal = cart.reduce((t, l) => t + l.price * l.quantity, 0);
+    const subtotal = cart.reduce((t, l) => t + unitPrice(l) * l.quantity, 0);
     const discountAmount = discountFor(subtotal, discount.type, discount.value);
     const total = subtotal - discountAmount;
 
@@ -76,8 +82,11 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
         update({
             cart: cart.some((l) => l.id === item.id)
                 ? cart.map((l) => (l.id === item.id ? { ...l, quantity: l.quantity + 1 } : l))
-                : [...cart, { id: item.id, name: item.name, price: item.price, quantity: 1 }],
+                : [...cart, { id: item.id, name: item.name, price: item.price, customPrice: null, quantity: 1 }],
         });
+    // The price for this order only; back to null when it matches the menu again.
+    const setPrice = (id, value) =>
+        update({ cart: cart.map((l) => (l.id === id ? { ...l, customPrice: value === null || value === l.price ? null : value } : l)) });
     const setQty = (id, quantity) =>
         update({ cart: quantity <= 0 ? cart.filter((l) => l.id !== id) : cart.map((l) => (l.id === id ? { ...l, quantity } : l)) });
     const clear = () => setOrder(emptyOrder);
@@ -92,7 +101,7 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
             route('admin.pos.sale.store'),
             {
                 mode,
-                cart: cart.map(({ id, quantity }) => ({ id, quantity })),
+                cart: cart.map(({ id, quantity, customPrice }) => ({ id, quantity, price: customPrice ?? null })),
                 pos_customer_id: customerId || null,
                 discount_type: toAmount(discount.value) > 0 ? discount.type : null,
                 discount_value: toAmount(discount.value),
@@ -217,7 +226,7 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                                 <li key={line.id} className="flex items-center gap-2 px-4 py-2.5">
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium text-stone-900">{line.name}</p>
-                                        <p className="text-xs text-stone-500">{formatLKR(line.price)}</p>
+                                        <LinePrice line={line} onChange={(value) => setPrice(line.id, value)} />
                                     </div>
                                     <div className="flex items-center gap-1">
                                         <button
@@ -244,7 +253,7 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                                             <Plus className="h-4 w-4" />
                                         </button>
                                     </div>
-                                    <p className="w-24 text-right text-sm font-semibold tabular-nums">{formatLKR(line.price * line.quantity)}</p>
+                                    <p className="w-24 text-right text-sm font-semibold tabular-nums">{formatLKR(unitPrice(line) * line.quantity)}</p>
                                 </li>
                             ))}
                             {cart.length === 0 && <li className="px-4 py-10 text-center text-sm text-stone-500">Tap items to add them to the order.</li>}
@@ -279,6 +288,9 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                                 </div>
                             </dl>
                             {errors.cart && <p className="text-sm text-red-600">{errors.cart}</p>}
+                            {Object.keys(errors).some((k) => k.startsWith('cart.')) && (
+                                <p className="text-sm text-red-600">Check the prices and quantities in the order.</p>
+                            )}
 
                             <div className="grid grid-cols-2 gap-2">
                                 <button
@@ -392,6 +404,75 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                 }}
             />
         </AdminLayout>
+    );
+}
+
+const unitPrice = (line) => line.customPrice ?? line.price;
+
+/**
+ * A cart line's price. Tap it to set another price for this order only (a special rate, a
+ * half portion, on the house); the menu price is unchanged and stays on the bill for the record.
+ */
+function LinePrice({ line, onChange }) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState('');
+    const changed = line.customPrice != null;
+
+    const start = () => {
+        setDraft(String(unitPrice(line)));
+        setEditing(true);
+    };
+    const commit = () => {
+        setEditing(false);
+        if (draft.trim() === '') return;
+        onChange(Math.min(10000000, toAmount(draft)));
+    };
+
+    if (editing) {
+        return (
+            <input
+                className="mt-0.5 w-28 rounded-md border-forest-500 px-2 py-0.5 text-sm tabular-nums focus:border-forest-600 focus:ring-forest-600"
+                inputMode="numeric"
+                autoFocus
+                value={draft}
+                onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ''))}
+                onFocus={(e) => e.target.select()}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') setEditing(false);
+                }}
+                aria-label={`Price of ${line.name}`}
+            />
+        );
+    }
+
+    return (
+        <p className="flex items-center gap-1.5 text-xs">
+            <button
+                type="button"
+                onClick={start}
+                className={`inline-flex items-center gap-1 rounded px-1 -mx-1 hover:bg-stone-100 ${changed ? 'font-semibold text-amber-700' : 'text-stone-500'}`}
+                title="Change the price for this order"
+            >
+                {formatLKR(unitPrice(line))}
+                <Pencil className="h-3 w-3" />
+            </button>
+            {changed && (
+                <>
+                    <span className="text-stone-400 line-through">{formatLKR(line.price)}</span>
+                    <button
+                        type="button"
+                        onClick={() => onChange(null)}
+                        className="rounded p-0.5 text-stone-500 hover:bg-stone-100"
+                        aria-label="Back to the menu price"
+                        title="Back to the menu price"
+                    >
+                        <RotateCcw className="h-3 w-3" />
+                    </button>
+                </>
+            )}
+        </p>
     );
 }
 

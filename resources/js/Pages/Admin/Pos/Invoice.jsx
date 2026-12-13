@@ -1,4 +1,5 @@
 import PrintStyle from '@/Components/Pos/PrintStyle';
+import PrintButton from '@/Components/Pos/PrintButton';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, usePage } from '@inertiajs/react';
@@ -29,8 +30,13 @@ export default function Invoice({ booking, folio, chargedBills, methods }) {
                     >
                         <ArrowLeft className="h-4 w-4" /> Room bill
                     </Link>
+                    <PrintButton
+                        href={route('admin.pos.folio.print', booking.id)}
+                        label="Print 80mm"
+                        className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50"
+                    />
                     <button type="button" onClick={() => window.print()} className="btn-primary px-4 py-2">
-                        <Printer className="h-4 w-4" /> Print
+                        <Printer className="h-4 w-4" /> Print A4
                     </button>
                 </>
             }

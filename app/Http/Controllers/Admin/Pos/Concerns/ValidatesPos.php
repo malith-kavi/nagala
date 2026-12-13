@@ -7,13 +7,17 @@ use Illuminate\Validation\Rule;
 
 trait ValidatesPos
 {
-    /** Rules for a list of items and quantities, under the "cart" key. */
+    /**
+     * Rules for a list of items and quantities, under the "cart" key. A line may carry a price
+     * the cashier set for this order only; without one it sells at the menu price.
+     */
     protected function cartRules(): array
     {
         return [
             'cart' => ['required', 'array', 'min:1', 'max:100'],
             'cart.*.id' => ['required', 'integer', 'exists:pos_items,id'],
             'cart.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'cart.*.price' => ['nullable', 'integer', 'min:0', 'max:10000000'],
         ];
     }
 

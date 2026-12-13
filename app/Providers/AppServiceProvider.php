@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\Setting;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -24,5 +26,13 @@ class AppServiceProvider extends ServiceProvider
         // On a weak signal that kept the connection busy for well over ten seconds, slowing the
         // visitor's next click or reload. Links fetch the page they lead to on hover or touch
         // instead (Components/Site/PrefetchLink.jsx and app.jsx).
+
+        // The 80 mm print slips: the venue's details, local time and rupees without decimals.
+        // A composer, because a child view's sections render before its layout's own @php code.
+        View::composer('pos.print.*', fn ($view) => $view->with([
+            'settings' => Setting::forFrontend(),
+            'tz' => 'Asia/Colombo',
+            'lkr' => fn ($amount) => number_format((int) $amount),
+        ]));
     }
 }

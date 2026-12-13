@@ -91,8 +91,22 @@ class CheckInOutTest extends TestCase
         $this->post(route('admin.pos.stays.check-out', $booking))->assertSessionHasErrors('booking');
         $this->assertSame(Booking::STATUS_CHECKED_IN, $booking->fresh()->status);
 
+        // The 80 mm room bill lists the charged restaurant bill and what is still owed.
+        $this->get(route('admin.pos.folio.print', $booking))
+            ->assertOk()
+            ->assertSee('ROOM BILL')
+            ->assertSee(Bill::where('type', 'restaurant')->first()->number)
+            ->assertSee('BALANCE DUE')
+            ->assertSee('14,000');
+
         $this->post(route('admin.pos.folio.payments.store', $booking), ['payments' => [['method' => 'cash', 'amount' => 14000]]])->assertSessionHasNoErrors();
-        $this->post(route('admin.pos.stays.check-out', $booking))->assertSessionHasNoErrors();
+        // Checkout lands on the room bill, asking the till to print it.
+        $this->post(route('admin.pos.stays.check-out', $booking))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.pos.folio.show', [$booking, 'print' => 1]));
+        $this->get(route('admin.pos.folio.print', $booking))->assertOk()->assertSee('INVOICE')->assertSee('PAID IN FULL');
+        // A room invoice's bill print goes to the room bill slip.
+        $this->get(route('admin.pos.bills.print', $folio))->assertRedirect(route('admin.pos.folio.print', $booking));
 
         $this->assertSame(Booking::STATUS_CHECKED_OUT, $booking->fresh()->status);
         $this->assertSame(Bill::STATUS_PAID, $folio->fresh()->status);
@@ -133,5 +147,27 @@ class CheckInOutTest extends TestCase
                 ->where('cottages.0.booked', 1)
                 ->where('cottages.0.stays.0.name', 'Walk In')
                 ->where('cottages.0.stays.0.status', 'checked_in'));
+    }
+
+    /** Saving on the room bill reloads only the bill, not the menu, so it stays quick on a slow connection. */
+    public function test_folio_and_rooms_partial_reloads_skip_the_heavy_lists(): void
+    {
+        $this->walkIn();
+        $booking = Booking::first();
+
+        $this->get(route('admin.pos.folio.show', $booking))
+            ->assertInertia(fn ($page) => $page
+                ->has('categories')
+                ->reloadOnly(['folio', 'chargedBills', 'flash', 'errors'], fn ($reload) => $reload
+                    ->missing('categories')
+                    ->missing('settings')
+                    ->where('folio.total', 16000)));
+
+        $this->get(route('admin.pos.rooms.index'))
+            ->assertInertia(fn ($page) => $page
+                ->has('customers')
+                ->reloadOnly(['cottages', 'date', 'days'], fn ($reload) => $reload
+                    ->missing('customers')
+                    ->has('cottages', 1)));
     }
 }

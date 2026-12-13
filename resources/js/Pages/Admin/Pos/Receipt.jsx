@@ -1,15 +1,48 @@
-import StatusBadge from '@/Components/Admin/StatusBadge';
-import PrintStyle from '@/Components/Pos/PrintStyle';
+import { autoPrintEnabled, PRINT_FAILED, printFrame, setAutoPrintEnabled, usePrintRequest } from '@/Components/Pos/thermalPrint';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatLKR } from '@/lib/format';
-import { Link, usePage } from '@inertiajs/react';
-import { Plus, Printer } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { Loader2, Plus, Printer } from 'lucide-react';
+import { useRef, useState } from 'react';
 
-const dateTime = (value) => new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-export default function Receipt({ bill, methods }) {
-    const { settings } = usePage().props;
+/**
+ * After a sale: the 80 mm slip exactly as it prints, sent to the thermal printer as soon as it
+ * loads (unless this till has automatic printing off), and again with Print for a copy.
+ */
+export default function Receipt({ bill }) {
+    const frame = useRef(null);
+    // Auto-print waits for both the sale's print request and the slip to finish loading.
+    const wanted = useRef(false);
+    const loaded = useRef(false);
+    const [auto, setAuto] = useState(autoPrintEnabled);
+    const [busy, setBusy] = useState(false);
+    const [height, setHeight] = useState(480);
     const change = bill.payments.reduce((t, p) => t + (p.change || 0), 0);
+
+    const print = async () => {
+        setBusy(true);
+        const ok = await printFrame(frame.current);
+        setBusy(false);
+        if (!ok) window.alert(PRINT_FAILED);
+    };
+
+    const autoPrint = () => {
+        if (!wanted.current || !loaded.current) return;
+        wanted.current = false;
+        if (autoPrintEnabled()) print();
+    };
+
+    usePrintRequest(() => {
+        wanted.current = true;
+        autoPrint();
+    });
+
+    const onLoad = () => {
+        const doc = frame.current?.contentDocument;
+        if (doc) setHeight(doc.documentElement.scrollHeight);
+        loaded.current = true;
+        autoPrint();
+    };
 
     return (
         <AdminLayout
@@ -22,97 +55,37 @@ export default function Receipt({ bill, methods }) {
                     <Link href={route('admin.pos.sale')} className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50">
                         <Plus className="h-4 w-4" /> New sale
                     </Link>
-                    <button type="button" onClick={() => window.print()} className="btn-primary px-4 py-2">
-                        <Printer className="h-4 w-4" /> Print
+                    <button type="button" onClick={print} disabled={busy} className="btn-primary px-4 py-2">
+                        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Print
                     </button>
                 </>
             }
         >
-            <PrintStyle paper="receipt" />
-            {change > 0 && (
-                <p className="mx-auto mb-4 max-w-[80mm] rounded-lg bg-forest-700 p-3 text-center text-lg font-bold text-white print:hidden">
-                    Change to give: {formatLKR(change)}
-                </p>
-            )}
-            <div className="mx-auto w-[80mm] bg-white px-[4mm] py-[5mm] font-mono text-[12px] leading-snug text-black shadow-sm ring-1 ring-stone-200 print:shadow-none print:ring-0">
-                <div className="text-center">
-                    <p className="text-[15px] font-bold">{settings.site_name}</p>
-                    {settings.address && <p>{settings.address}</p>}
-                    {settings.phone && <p>Tel: {settings.phone}</p>}
-                </div>
-                <hr className="my-2 border-dashed border-black" />
-                <div className="flex justify-between">
-                    <span>Bill {bill.number}</span>
-                    <span className="print:hidden">
-                        <StatusBadge status={bill.status} />
-                    </span>
-                </div>
-                <p>{dateTime(bill.created_at)}</p>
-                {bill.user && <p>Cashier: {bill.user.name}</p>}
-                {bill.customer && <p>Customer: {bill.customer.name}</p>}
-                {bill.booking && (
-                    <p>
-                        Room: {bill.booking.cottage?.name} · {bill.booking.name} ({bill.booking.reference})
-                    </p>
-                )}
-                {bill.notes && <p>Note: {bill.notes}</p>}
-                <hr className="my-2 border-dashed border-black" />
+            <div className="mx-auto max-w-[80mm] space-y-4">
+                {change > 0 && <p className="rounded-lg bg-forest-700 p-3 text-center text-lg font-bold text-white">Change to give: {formatLKR(change)}</p>}
 
-                <table className="w-full">
-                    <tbody>
-                        {bill.items.map((line) => (
-                            <tr key={line.id} className="align-top">
-                                <td className="pr-1">
-                                    {line.description}
-                                    <br />
-                                    <span className="text-[11px]">
-                                        {line.quantity} × {line.unit_price.toLocaleString('en-LK')}
-                                    </span>
-                                </td>
-                                <td className="whitespace-nowrap text-right">{line.line_total.toLocaleString('en-LK')}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-                <hr className="my-2 border-dashed border-black" />
+                <iframe
+                    ref={frame}
+                    src={route('admin.pos.bills.print', bill.id)}
+                    title={`Receipt ${bill.number}`}
+                    onLoad={onLoad}
+                    style={{ height }}
+                    className="block w-[80mm] max-w-full bg-white shadow-sm ring-1 ring-stone-200"
+                />
 
-                <Row label="Subtotal" value={bill.subtotal} />
-                {bill.discount_amount > 0 && (
-                    <Row label={`Discount${bill.discount_type === 'percent' ? ` (${bill.discount_value}%)` : ''}`} value={-bill.discount_amount} />
-                )}
-                <Row label="TOTAL (LKR)" value={bill.total} bold />
-
-                {bill.payments.length > 0 && (
-                    <>
-                        <hr className="my-2 border-dashed border-black" />
-                        {bill.payments.map((p) => (
-                            <div key={p.id}>
-                                <Row label={methods[p.method] ?? p.method} value={p.amount} />
-                                {p.tendered ? <Row label="  Received" value={p.tendered} /> : null}
-                                {p.change > 0 ? <Row label="  Change" value={p.change} /> : null}
-                                {p.reference ? <p className="text-[11px]">Ref: {p.reference}</p> : null}
-                            </div>
-                        ))}
-                    </>
-                )}
-                {bill.status === 'charged' || bill.status === 'settled' ? <p className="mt-2 text-center font-bold">CHARGED TO ROOM</p> : null}
-                {bill.status === 'void' && <p className="mt-2 text-center text-[15px] font-bold">*** VOID ***</p>}
-
-                <hr className="my-2 border-dashed border-black" />
-                <p className="text-center">Thank you! Come again.</p>
+                <label className="flex items-center gap-2 text-sm text-stone-600">
+                    <input
+                        type="checkbox"
+                        className="rounded border-stone-300 text-forest-700"
+                        checked={auto}
+                        onChange={(e) => {
+                            setAuto(e.target.checked);
+                            setAutoPrintEnabled(e.target.checked);
+                        }}
+                    />
+                    Print automatically after each sale and checkout on this till
+                </label>
             </div>
         </AdminLayout>
-    );
-}
-
-function Row({ label, value, bold }) {
-    return (
-        <div className={`flex justify-between gap-2 ${bold ? 'text-[14px] font-bold' : ''}`}>
-            <span className="whitespace-pre">{label}</span>
-            <span>
-                {value < 0 ? '-' : ''}
-                {Math.abs(value).toLocaleString('en-LK')}
-            </span>
-        </div>
     );
 }

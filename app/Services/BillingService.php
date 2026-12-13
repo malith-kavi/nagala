@@ -20,7 +20,7 @@ class BillingService
      * Ring up a restaurant sale. Either $payments cover the total, or $chargeTo names a checked-in
      * booking whose folio takes the bill.
      *
-     * @param  list<array{id: int, quantity: int}>  $cart
+     * @param  list<array{id: int, quantity: int, price?: ?int}>  $cart
      * @param  list<array{method: string, amount: int, tendered?: ?int, reference?: ?string}>  $payments
      */
     public function createRestaurantBill(
@@ -108,7 +108,7 @@ class BillingService
         });
     }
 
-    /** @param list<array{id: int, quantity: int}> $cart */
+    /** @param list<array{id: int, quantity: int, price?: ?int}> $cart */
     public function addFolioItems(Bill $folio, array $cart): Bill
     {
         return DB::transaction(function () use ($folio, $cart) {
@@ -228,30 +228,39 @@ class BillingService
         });
     }
 
-    /** @param list<array{id: int, quantity: int}> $cart */
+    /**
+     * Lines are sold at the menu price unless the cashier set another price for that line. An
+     * overridden line keeps the menu price beside it, so the bill shows what was changed.
+     *
+     * @param  list<array{id: int, quantity: int, price?: ?int}>  $cart
+     */
     private function addCartLines(Bill $bill, array $cart): void
     {
-        $quantities = [];
+        $items = PosItem::whereIn('id', array_map(fn ($l) => (int) $l['id'], $cart))->where('is_active', true)->get()->keyBy('id');
+
+        // The same item at the same price is one line, however many times it was added.
+        $lines = [];
         foreach ($cart as $line) {
-            $quantities[(int) $line['id']] = ($quantities[(int) $line['id']] ?? 0) + (int) $line['quantity'];
-        }
-
-        // Prices come from the catalog, never from the till.
-        $items = PosItem::whereIn('id', array_keys($quantities))->where('is_active', true)->get()->keyBy('id');
-
-        foreach ($quantities as $id => $quantity) {
-            $item = $items->get($id);
+            $item = $items->get((int) $line['id']);
             if (! $item) {
                 throw ValidationException::withMessages(['cart' => 'An item in the order is no longer available. Remove it and try again.']);
             }
 
+            $price = isset($line['price']) ? (int) $line['price'] : $item->price;
+            $key = $item->id.':'.$price;
+            $lines[$key] ??= ['item' => $item, 'price' => $price, 'quantity' => 0];
+            $lines[$key]['quantity'] += (int) $line['quantity'];
+        }
+
+        foreach ($lines as ['item' => $item, 'price' => $price, 'quantity' => $quantity]) {
             $bill->items()->create([
                 'pos_item_id' => $item->id,
                 'kind' => BillItem::KIND_ITEM,
                 'description' => $item->name,
-                'unit_price' => $item->price,
+                'unit_price' => $price,
+                'list_price' => $price === $item->price ? null : $item->price,
                 'quantity' => $quantity,
-                'line_total' => $item->price * $quantity,
+                'line_total' => $price * $quantity,
             ]);
         }
     }
