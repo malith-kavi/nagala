@@ -15,7 +15,6 @@
         · {{ $booking->nights }} {{ $booking->nights === 1 ? 'night' : 'nights' }}
         · {{ $booking->guests }} {{ $booking->guests === 1 ? 'guest' : 'guests' }}
     </div>
-    <div>Booking {{ $booking->reference }}</div>
     @if ($booking->external_reference)<div>Booking.com {{ $booking->external_reference }}</div>@endif
     <hr class="rule">
 
@@ -37,6 +36,9 @@
                         @endforeach
                         @if ($charged->discount_amount > 0)
                             <div class="sub indent">Discount -{{ $lkr($charged->discount_amount) }}</div>
+                        @endif
+                        @if ($charged->service_charge_amount > 0)
+                            <div class="sub indent">Service charge {{ $lkr($charged->service_charge_amount) }}</div>
                         @endif
                     </td>
                     <td class="num">{{ $lkr($charged->total) }}</td>
@@ -63,6 +65,9 @@
             <span>-{{ $lkr($folio->discount_amount) }}</span>
         </div>
     @endif
+    @if ($folio->service_charge_amount > 0)
+        <div class="row"><span>Service charge ({{ $folio->service_charge_rate }}%)</span><span>{{ $lkr($folio->service_charge_amount) }}</span></div>
+    @endif
     <hr class="rule solid">
     <div class="row total"><span>TOTAL LKR</span><span>{{ $lkr($folio->total) }}</span></div>
 
@@ -87,6 +92,11 @@
         <div class="row total"><span>BALANCE DUE</span><span>{{ $lkr($folio->balance) }}</span></div>
     @else
         <div class="flag">PAID IN FULL</div>
+    @endif
+
+    @if ($settings['bill_bank_details'] ?? '')
+        <div class="bank small"><strong>Bank details</strong>
+{{ $settings['bill_bank_details'] }}</div>
     @endif
 
     <hr class="rule">

@@ -6,6 +6,7 @@ use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\Booking;
 use App\Models\PosItem;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -49,6 +50,7 @@ class BillingService
                 'user_id' => $user->id,
                 'discount_type' => $discountValue > 0 ? $discountType : null,
                 'discount_value' => $discountValue > 0 ? $discountValue : 0,
+                'service_charge_rate' => Setting::serviceChargeRate(),
                 'notes' => $notes,
             ]);
 
@@ -86,6 +88,7 @@ class BillingService
                 'status' => Bill::STATUS_OPEN,
                 'booking_id' => $booking->id,
                 'user_id' => $user->id,
+                'service_charge_rate' => Setting::serviceChargeRate(),
             ]);
 
             if (! $folio->items()->where('kind', BillItem::KIND_ROOM)->exists()) {

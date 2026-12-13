@@ -77,6 +77,12 @@ export default function BillShow({ bill, methods }) {
                                 <dd>− {formatLKR(bill.discount_amount)}</dd>
                             </div>
                         )}
+                        {bill.service_charge_amount > 0 && (
+                            <div className="flex justify-between text-stone-600">
+                                <dt>Service charge ({bill.service_charge_rate}%)</dt>
+                                <dd>{formatLKR(bill.service_charge_amount)}</dd>
+                            </div>
+                        )}
                         <div className="flex justify-between border-t border-stone-200 pt-1 text-base font-bold">
                             <dt>Total</dt>
                             <dd>{formatLKR(bill.total)}</dd>

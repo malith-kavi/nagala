@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\Cottage;
 use App\Models\PosCategory;
 use App\Models\PosItem;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -23,6 +24,8 @@ class PosBillingTest extends TestCase
     {
         parent::setUp();
 
+        // These tests check the bill arithmetic without service charge; ServiceChargeTest covers it.
+        Setting::put(['service_charge_percent' => '0']);
         $this->admin = User::factory()->create(['is_admin' => true]);
         $food = PosCategory::firstOrCreate(['name' => 'Food']);
         $this->rice = PosItem::create(['pos_category_id' => $food->id, 'name' => 'Rice & Curry', 'price' => 1500]);

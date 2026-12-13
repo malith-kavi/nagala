@@ -105,7 +105,7 @@ class FolioController extends Controller
                 ->whereIn('status', [Bill::STATUS_CHARGED, Bill::STATUS_SETTLED])
                 ->with('items:id,bill_id,description,quantity,unit_price,line_total')
                 ->oldest('id')
-                ->get(['id', 'number', 'status', 'subtotal', 'discount_amount', 'total', 'created_at']),
+                ->get(['id', 'number', 'status', 'subtotal', 'discount_amount', 'service_charge_amount', 'total', 'created_at']),
             'methods' => Payment::METHODS,
         ];
     }

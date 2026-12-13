@@ -38,6 +38,9 @@
             <span>-{{ $lkr($bill->discount_amount) }}</span>
         </div>
     @endif
+    @if ($bill->service_charge_amount > 0)
+        <div class="row"><span>Service charge ({{ $bill->service_charge_rate }}%)</span><span>{{ $lkr($bill->service_charge_amount) }}</span></div>
+    @endif
     <hr class="rule solid">
     <div class="row total"><span>TOTAL LKR</span><span>{{ $lkr($bill->total) }}</span></div>
 

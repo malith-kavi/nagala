@@ -188,6 +188,9 @@ export default function Folio({ booking, folio, chargedBills, categories, method
                         <dl className="ml-auto max-w-xs space-y-1 text-sm">
                             <Total label="Subtotal" value={folio.subtotal} />
                             {folio.discount_amount > 0 && <Total label="Discount" value={-folio.discount_amount} />}
+                            {folio.service_charge_amount > 0 && (
+                                <Total label={`Service charge (${folio.service_charge_rate}%)`} value={folio.service_charge_amount} />
+                            )}
                             <Total label="Total" value={folio.total} bold />
                             <Total label="Paid" value={-folio.paid_amount} />
                             <Total label="Balance" value={folio.balance} bold />

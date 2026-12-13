@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\Cottage;
 use App\Models\PosCategory;
 use App\Models\PosItem;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\AvailabilityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,6 +25,8 @@ class CheckInOutTest extends TestCase
     {
         parent::setUp();
 
+        // These tests check the bill arithmetic without service charge; ServiceChargeTest covers it.
+        Setting::put(['service_charge_percent' => '0']);
         $this->cashier = User::factory()->create(['role' => User::ROLE_CASHIER]);
         $this->cottage = Cottage::factory()->create(['price_per_night' => 8000, 'units' => 1, 'max_guests' => 3]);
         $this->laundry = PosItem::create(['pos_category_id' => PosCategory::firstOrCreate(['name' => 'Extras'])->id, 'name' => 'Laundry', 'price' => 1000]);

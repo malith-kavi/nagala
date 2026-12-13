@@ -2,7 +2,7 @@ import { SegmentedControl } from '@/Components/Admin/ui';
 import Modal from '@/Components/Modal';
 import DiscountInput from '@/Components/Pos/DiscountInput';
 import ItemPicker from '@/Components/Pos/ItemPicker';
-import { discountFor, toAmount } from '@/Components/Pos/money';
+import { discountFor, serviceChargeFor, toAmount } from '@/Components/Pos/money';
 import PaymentRows, { newPayment } from '@/Components/Pos/PaymentRows';
 import RoomBooking from '@/Components/Pos/RoomBooking';
 import Field from '@/Components/Site/Field';
@@ -32,7 +32,7 @@ const loadOrder = () => {
 };
 
 export default function Sale({ categories, stays, customers: initialCustomers, methods, cottages, today }) {
-    const { errors, auth } = usePage().props;
+    const { errors, auth, settings } = usePage().props;
     const [tab, setTabState] = useState(initialTab);
     const [sheet, setSheet] = useState(false); // the order panel on phones
     const [order, setOrder] = useState(loadOrder);
@@ -76,7 +76,9 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
     const itemCount = cart.reduce((t, l) => t + l.quantity, 0);
     const subtotal = cart.reduce((t, l) => t + unitPrice(l) * l.quantity, 0);
     const discountAmount = discountFor(subtotal, discount.type, discount.value);
-    const total = subtotal - discountAmount;
+    const serviceChargeRate = Number(settings?.service_charge_percent) || 0;
+    const serviceCharge = serviceChargeFor(subtotal - discountAmount, serviceChargeRate);
+    const total = subtotal - discountAmount + serviceCharge;
 
     const add = (item) =>
         update({
@@ -280,6 +282,12 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                                     <div className="flex justify-between text-stone-600">
                                         <dt>Discount</dt>
                                         <dd>− {formatLKR(discountAmount)}</dd>
+                                    </div>
+                                )}
+                                {serviceCharge > 0 && (
+                                    <div className="flex justify-between text-stone-600">
+                                        <dt>Service charge ({serviceChargeRate}%)</dt>
+                                        <dd>{formatLKR(serviceCharge)}</dd>
                                     </div>
                                 )}
                                 <div className="flex justify-between border-t border-stone-200 pt-2 text-xl font-bold tabular-nums text-stone-900">

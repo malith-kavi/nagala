@@ -26,7 +26,7 @@ class Bill extends Model
 
     protected $fillable = [
         'type', 'status', 'booking_id', 'pos_customer_id', 'user_id', 'subtotal', 'discount_type',
-        'discount_value', 'discount_amount', 'total', 'paid_amount', 'notes',
+        'discount_value', 'discount_amount', 'service_charge_rate', 'service_charge_amount', 'total', 'paid_amount', 'notes',
     ];
 
     protected $appends = ['balance'];
@@ -37,6 +37,8 @@ class Bill extends Model
             'subtotal' => 'integer',
             'discount_value' => 'integer',
             'discount_amount' => 'integer',
+            'service_charge_rate' => 'integer',
+            'service_charge_amount' => 'integer',
             'total' => 'integer',
             'paid_amount' => 'integer',
             'voided_at' => 'datetime',
@@ -110,11 +112,15 @@ class Bill extends Model
 
     /**
      * Work out the totals from the lines, the stay's charged restaurant bills (for a folio),
-     * the discount and the payments taken, and save them.
+     * the discount, the service charge and the payments taken, and save them.
+     *
+     * Service charge is a percentage of what is left after the discount. On a folio it is worked
+     * out on the room's own lines only: the restaurant bills charged to the room carry their own.
      */
     public function recalculate(): static
     {
-        $subtotal = (int) $this->items()->sum('line_total');
+        $ownLines = (int) $this->items()->sum('line_total');
+        $subtotal = $ownLines;
 
         if ($this->type === self::TYPE_ROOM && $this->booking_id) {
             $subtotal += (int) static::query()
@@ -126,10 +132,20 @@ class Bill extends Model
 
         $this->subtotal = $subtotal;
         $this->discount_amount = static::discountFor($subtotal, $this->discount_type, (int) $this->discount_value);
-        $this->total = $subtotal - $this->discount_amount;
+
+        // The share of the discount that falls on the bill's own lines.
+        $ownDiscount = $subtotal > 0 ? (int) round($this->discount_amount * $ownLines / $subtotal) : 0;
+        $this->service_charge_amount = static::serviceChargeFor($ownLines - $ownDiscount, (int) $this->service_charge_rate);
+
+        $this->total = $subtotal - $this->discount_amount + $this->service_charge_amount;
         $this->paid_amount = (int) $this->payments()->sum('amount');
         $this->save();
 
         return $this;
+    }
+
+    public static function serviceChargeFor(int $amount, int $rate): int
+    {
+        return $amount > 0 && $rate > 0 ? (int) round($amount * min($rate, 100) / 100) : 0;
     }
 }

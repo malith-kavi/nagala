@@ -37,6 +37,9 @@ class SettingsController extends Controller
             'video_url' => ['nullable', 'url', 'max:255'],
             'check_in_time' => ['nullable', 'string', 'max:20'],
             'check_out_time' => ['nullable', 'string', 'max:20'],
+            'service_charge_percent' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'bill_phones' => ['nullable', 'string', 'max:120'],
+            'bill_bank_details' => ['nullable', 'string', 'max:500'],
             'hero_image' => ['nullable', ...$this->imageRule()],
             'hero_image_dark' => ['nullable', ...$this->imageRule()],
             'banner_image' => ['nullable', ...$this->imageRule()],
@@ -55,6 +58,11 @@ class SettingsController extends Controller
                     $this->discardPhoto($current[$key] ?: null);
                     $data[$key] = '';
                 }
+            }
+
+            // Left blank, the service charge keeps its current rate rather than dropping to 0.
+            if (! isset($data['service_charge_percent'])) {
+                unset($data['service_charge_percent']);
             }
 
             Setting::put(array_map(fn ($v) => $v ?? '', $data));

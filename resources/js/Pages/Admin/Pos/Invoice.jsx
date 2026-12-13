@@ -1,9 +1,11 @@
+import ApplicationLogo from '@/Components/ApplicationLogo';
 import PrintStyle from '@/Components/Pos/PrintStyle';
+import { SocialIcon } from '@/Components/Site/SocialIcons';
 import PrintButton from '@/Components/Pos/PrintButton';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Phone, Printer } from 'lucide-react';
 
 export default function Invoice({ booking, folio, chargedBills, methods }) {
     const { settings } = usePage().props;
@@ -45,9 +47,16 @@ export default function Invoice({ booking, folio, chargedBills, methods }) {
             <div className="mx-auto max-w-[210mm] bg-white p-10 text-sm text-stone-900 shadow-sm ring-1 ring-stone-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
                 <header className="flex items-start justify-between gap-6 border-b border-stone-300 pb-6">
                     <div>
-                        <p className="text-xl font-bold">{settings.site_name}</p>
+                        <ApplicationLogo className="mb-2 h-20" />
                         {settings.address && <p className="text-stone-600">{settings.address}</p>}
-                        <p className="text-stone-600">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</p>
+                        {(settings.bill_phones || settings.phone) && (
+                            <p className="flex items-center gap-1.5 text-stone-600">
+                                <Phone className="h-3.5 w-3.5" aria-label="Phone" />
+                                <SocialIcon name="whatsapp" className="h-3.5 w-3.5 text-[#25D366]" />
+                                <span>{settings.bill_phones || settings.phone}</span>
+                            </p>
+                        )}
+                        {settings.email && <p className="text-stone-600">{settings.email}</p>}
                     </div>
                     <div className="text-right">
                         <p className="text-2xl font-bold uppercase tracking-wide">Invoice</p>
@@ -78,7 +87,6 @@ export default function Invoice({ booking, folio, chargedBills, methods }) {
                             {formatDate(booking.check_in)} – {formatDate(booking.check_out)} · {booking.nights} {booking.nights === 1 ? 'night' : 'nights'} ·{' '}
                             {booking.guests} {booking.guests === 1 ? 'guest' : 'guests'}
                         </p>
-                        <p className="text-stone-600">Booking {booking.reference}</p>
                         {booking.external_reference && <p className="text-stone-600">Booking.com ref {booking.external_reference}</p>}
                     </div>
                 </section>
@@ -112,6 +120,9 @@ export default function Invoice({ booking, folio, chargedBills, methods }) {
                             value={`− ${formatLKR(folio.discount_amount)}`}
                         />
                     )}
+                    {folio.service_charge_amount > 0 && (
+                        <Line label={`Service charge (${folio.service_charge_rate}%)`} value={formatLKR(folio.service_charge_amount)} />
+                    )}
                     <Line label="Total" value={formatLKR(folio.total)} bold />
                     {folio.payments.map((p) => (
                         <Line
@@ -122,6 +133,13 @@ export default function Invoice({ booking, folio, chargedBills, methods }) {
                     ))}
                     <Line label="Balance due" value={formatLKR(folio.balance)} bold />
                 </div>
+
+                {settings.bill_bank_details && (
+                    <section className="mt-10 w-72 break-inside-avoid rounded border border-stone-300 p-3">
+                        <p className="text-xs font-semibold uppercase text-stone-500">Bank details</p>
+                        <p className="mt-1 whitespace-pre-line leading-snug">{settings.bill_bank_details}</p>
+                    </section>
+                )}
 
                 <p className="mt-12 text-center text-stone-500">Thank you for staying with us.</p>
             </div>

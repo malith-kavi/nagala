@@ -27,6 +27,10 @@ class Setting extends Model
         'banner_image' => '',
         'check_in_time' => '2:00 PM',
         'check_out_time' => '12:00 PM',
+        // Printed bills and invoices.
+        'service_charge_percent' => '10',
+        'bill_phones' => '074 064 7191 | 076 747 4166',
+        'bill_bank_details' => "4630561\nHMRS Indrajith\nBank Of Ceylon\nPolpithigama Branch",
     ];
 
     /** Image settings stored as uploaded paths. */
@@ -44,11 +48,19 @@ class Setting extends Model
 
     public static function allValues(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, function () {
-            $stored = static::query()->pluck('value', 'key')->all();
-
-            return array_merge(self::DEFAULTS, array_filter($stored, fn ($v) => $v !== null));
+        // Only the stored values are cached, so a default added in a later release shows up
+        // without clearing the cache.
+        $stored = Cache::rememberForever(self::CACHE_KEY.':stored', function () {
+            return array_filter(static::query()->pluck('value', 'key')->all(), fn ($v) => $v !== null);
         });
+
+        return array_merge(self::DEFAULTS, $stored);
+    }
+
+    /** Service charge for new bills, as a whole percentage. */
+    public static function serviceChargeRate(): int
+    {
+        return max(0, min(100, (int) static::get('service_charge_percent', 0)));
     }
 
     public static function get(string $key, mixed $default = null): mixed
@@ -62,7 +74,7 @@ class Setting extends Model
             static::updateOrCreate(['key' => $key], ['value' => $value]);
         }
 
-        Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::CACHE_KEY.':stored');
     }
 
     /** Settings for the frontend, with image paths resolved to URLs. */

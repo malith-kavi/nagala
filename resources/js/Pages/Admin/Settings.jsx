@@ -25,6 +25,9 @@ export default function Settings({ settings }) {
     const { data, setData, post, processing, progress, errors } = useForm({
         ...Object.fromEntries(text.map(([k]) => [k, settings[k] ?? ''])),
         map_embed_url: settings.map_embed_url ?? '',
+        service_charge_percent: settings.service_charge_percent ?? '0',
+        bill_phones: settings.bill_phones ?? '',
+        bill_bank_details: settings.bill_bank_details ?? '',
         hero_image: null,
         hero_image_dark: null,
         banner_image: null,
@@ -81,6 +84,44 @@ export default function Settings({ settings }) {
                             className="sm:col-span-2"
                         >
                             <input className="input" value={data.map_embed_url} onChange={(e) => setData('map_embed_url', e.target.value)} />
+                        </Field>
+                    </div>
+                </section>
+
+                <section>
+                    <h2 className="font-semibold text-stone-900">Bills & invoices</h2>
+                    <p className="text-sm text-stone-500">Printed on restaurant bills and room invoices.</p>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        <Field
+                            label="Service charge (%)"
+                            error={errors.service_charge_percent}
+                            hint="Added after any discount. Applies to bills opened from now on."
+                        >
+                            <input
+                                className="input"
+                                type="number"
+                                inputMode="numeric"
+                                min="0"
+                                max="100"
+                                value={data.service_charge_percent}
+                                onChange={(e) => setData('service_charge_percent', e.target.value)}
+                            />
+                        </Field>
+                        <Field label="Phone & WhatsApp numbers" error={errors.bill_phones} hint="e.g. 074 064 7191 | 076 747 4166">
+                            <input className="input" value={data.bill_phones} onChange={(e) => setData('bill_phones', e.target.value)} />
+                        </Field>
+                        <Field
+                            label="Bank account details"
+                            error={errors.bill_bank_details}
+                            hint="One item per line: account number, name, bank, branch"
+                            className="sm:col-span-2"
+                        >
+                            <textarea
+                                className="input"
+                                rows={4}
+                                value={data.bill_bank_details}
+                                onChange={(e) => setData('bill_bank_details', e.target.value)}
+                            />
                         </Field>
                     </div>
                 </section>
