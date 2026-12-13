@@ -6,23 +6,48 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class Booking extends Model
 {
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_CONFIRMED = 'confirmed';
+
     public const STATUS_CANCELLED = 'cancelled';
 
-    public const STATUSES = [self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_CANCELLED];
+    public const STATUS_CHECKED_IN = 'checked_in';
 
-    /** Statuses that hold a cottage unit. */
-    public const BLOCKING_STATUSES = [self::STATUS_PENDING, self::STATUS_CONFIRMED];
+    public const STATUS_CHECKED_OUT = 'checked_out';
+
+    public const STATUSES = [
+        self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN, self::STATUS_CHECKED_OUT, self::STATUS_CANCELLED,
+    ];
+
+    /** Statuses an admin may set by hand; checking in and out go through the POS so the folio is kept. */
+    public const MANUAL_STATUSES = [self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_CANCELLED];
+
+    /** Statuses that hold a cottage unit. A checked-out stay frees it, even when the guest leaves early. */
+    public const BLOCKING_STATUSES = [self::STATUS_PENDING, self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN];
+
+    /** Statuses that count as revenue from room bookings. */
+    public const REVENUE_STATUSES = [self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN, self::STATUS_CHECKED_OUT];
+
+    public const SOURCE_LOCAL = 'local';
+
+    public const SOURCE_BOOKING_COM = 'booking_com';
+
+    /** Where a booking came from, which also decides its price: local rates are fixed, Booking.com rates are set per booking. */
+    public const SOURCES = [self::SOURCE_LOCAL, self::SOURCE_BOOKING_COM];
 
     protected $fillable = [
         'reference', 'cottage_id', 'package_id', 'check_in', 'check_out', 'guests',
-        'name', 'email', 'phone', 'notes', 'total_price', 'status',
+        'name', 'email', 'phone', 'notes', 'total_price', 'rate_per_night', 'status', 'source', 'external_reference',
     ];
+
+    protected $attributes = ['source' => self::SOURCE_LOCAL];
 
     protected $appends = ['nights'];
 
@@ -33,6 +58,7 @@ class Booking extends Model
             'check_out' => 'date:Y-m-d',
             'guests' => 'integer',
             'total_price' => 'integer',
+            'rate_per_night' => 'integer',
         ];
     }
 
@@ -77,6 +103,17 @@ class Booking extends Model
     public function package(): BelongsTo
     {
         return $this->belongsTo(Package::class);
+    }
+
+    public function bills(): HasMany
+    {
+        return $this->hasMany(Bill::class);
+    }
+
+    /** The room bill opened at check-in, which collects the stay's charges until checkout. */
+    public function folio(): HasOne
+    {
+        return $this->hasOne(Bill::class)->where('type', Bill::TYPE_ROOM)->where('status', '!=', Bill::STATUS_VOID);
     }
 
     /** Check-in time for this stay: the package's own, or the site-wide one. */

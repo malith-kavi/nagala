@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\Admin\Pos;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\CottageController;
@@ -76,6 +77,55 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::get('settings', [Admin\SettingsController::class, 'edit'])->name('settings.edit');
     Route::post('settings', [Admin\SettingsController::class, 'update'])->name('settings.update');
+
+    Route::resource('staff', Admin\StaffController::class)->parameters(['staff' => 'user'])->except('show');
+});
+
+/*
+|--------------------------------------------------------------------------
+| POS & billing (admins and cashiers)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'pos'])->prefix('admin/pos')->name('admin.pos.')->group(function () {
+    Route::get('/', [Pos\SaleController::class, 'create'])->name('sale');
+    Route::post('sale', [Pos\SaleController::class, 'store'])->name('sale.store');
+
+    Route::get('bills', [Pos\BillController::class, 'index'])->name('bills.index');
+    Route::get('bills/{bill}', [Pos\BillController::class, 'show'])->name('bills.show');
+    Route::get('bills/{bill}/receipt', [Pos\BillController::class, 'receipt'])->name('bills.receipt');
+
+    Route::get('rooms', [Pos\RoomController::class, 'index'])->name('rooms.index');
+    Route::get('rooms/availability', [Pos\RoomController::class, 'availability'])->name('rooms.availability');
+    Route::post('rooms/walk-in', [Pos\RoomController::class, 'walkIn'])->name('rooms.walk-in');
+    Route::post('stays/{booking}/check-in', [Pos\RoomController::class, 'checkIn'])->name('stays.check-in');
+    Route::post('stays/{booking}/check-out', [Pos\RoomController::class, 'checkOut'])->name('stays.check-out');
+
+    Route::get('stays/{booking}/folio', [Pos\FolioController::class, 'show'])->name('folio.show');
+    Route::get('stays/{booking}/invoice', [Pos\FolioController::class, 'invoice'])->name('folio.invoice');
+    Route::post('stays/{booking}/folio/items', [Pos\FolioController::class, 'addItems'])->name('folio.items.store');
+    Route::delete('stays/{booking}/folio/items/{line}', [Pos\FolioController::class, 'removeItem'])->name('folio.items.destroy');
+    Route::post('stays/{booking}/folio/payments', [Pos\FolioController::class, 'addPayments'])->name('folio.payments.store');
+    Route::patch('stays/{booking}/folio/discount', [Pos\FolioController::class, 'discount'])->name('folio.discount');
+
+    // Customers are added and edited in a pop-up form on the list and detail pages.
+    Route::resource('customers', Pos\CustomerController::class)->except(['create', 'edit']);
+
+    Route::middleware('admin')->group(function () {
+        Route::get('items', [Pos\ItemController::class, 'index'])->name('items.index');
+        Route::get('items/create', [Pos\ItemController::class, 'create'])->name('items.create');
+        Route::post('items', [Pos\ItemController::class, 'store'])->name('items.store');
+        Route::get('items/{item}/edit', [Pos\ItemController::class, 'edit'])->name('items.edit');
+        Route::put('items/{item}', [Pos\ItemController::class, 'update'])->name('items.update');
+        Route::delete('items/{item}', [Pos\ItemController::class, 'destroy'])->name('items.destroy');
+
+        Route::post('categories', [Pos\CategoryController::class, 'store'])->name('categories.store');
+        Route::put('categories-order', [Pos\CategoryController::class, 'reorder'])->name('categories.reorder');
+        Route::put('categories/{category}', [Pos\CategoryController::class, 'update'])->name('categories.update');
+        Route::delete('categories/{category}', [Pos\CategoryController::class, 'destroy'])->name('categories.destroy');
+
+        Route::patch('bills/{bill}/void', [Pos\BillController::class, 'void'])->name('bills.void');
+        Route::get('reports', Pos\ReportController::class)->name('reports');
+    });
 });
 
 Route::middleware('auth')->group(function () {

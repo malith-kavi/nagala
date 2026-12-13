@@ -1,12 +1,14 @@
 import Pagination from '@/Components/Admin/Pagination';
+import SourceBadge from '@/Components/Admin/SourceBadge';
 import StatusBadge from '@/Components/Admin/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { CalendarDays, Search } from 'lucide-react';
+import { EmptyState } from '@/Components/Admin/ui';
 import { useState } from 'react';
 
-export default function BookingsIndex({ bookings, filters, statuses }) {
+export default function BookingsIndex({ bookings, filters, statuses, sources = ['local', 'booking_com'] }) {
     const [search, setSearch] = useState(filters.search ?? '');
 
     const apply = (changes) =>
@@ -23,13 +25,21 @@ export default function BookingsIndex({ bookings, filters, statuses }) {
                     className="relative"
                 >
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
-                    <input className="input w-64 pl-9" placeholder="Name, email, phone, ref…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    <input className="input w-64 pl-9" placeholder="Name, phone, ref, Booking.com ref…" value={search} onChange={(e) => setSearch(e.target.value)} />
                 </form>
                 <select className="input w-40 capitalize" value={filters.status ?? ''} onChange={(e) => apply({ status: e.target.value || undefined })}>
                     <option value="">All statuses</option>
                     {statuses.map((s) => (
                         <option key={s} value={s}>
-                            {s}
+                            {s.replace("_", " ")}
+                        </option>
+                    ))}
+                </select>
+                <select className="input w-40" value={filters.source ?? ''} onChange={(e) => apply({ source: e.target.value || undefined })} aria-label="Source">
+                    <option value="">All sources</option>
+                    {sources.map((s) => (
+                        <option key={s} value={s}>
+                            {s === 'booking_com' ? 'Booking.com' : 'Local'}
                         </option>
                     ))}
                 </select>
@@ -40,22 +50,23 @@ export default function BookingsIndex({ bookings, filters, statuses }) {
                 </select>
             </div>
 
-            <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-stone-200">
-                <table className="min-w-full divide-y divide-stone-200 text-sm">
-                    <thead className="bg-stone-50 text-left text-xs font-semibold uppercase tracking-wider text-stone-500">
+            <div className="admin-panel overflow-x-auto">
+                <table className="admin-table">
+                    <thead>
                         <tr>
-                            <th className="px-4 py-3">Ref</th>
-                            <th className="px-4 py-3">Guest</th>
-                            <th className="px-4 py-3">Cottage</th>
-                            <th className="px-4 py-3">Dates</th>
-                            <th className="px-4 py-3">Guests</th>
-                            <th className="px-4 py-3">Total</th>
-                            <th className="px-4 py-3">Status</th>
+                            <th>Ref</th>
+                            <th>Guest</th>
+                            <th>Cottage</th>
+                            <th>Dates</th>
+                            <th>Guests</th>
+                            <th>Source</th>
+                            <th className="num">Total</th>
+                            <th>Status</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-stone-100">
+                    <tbody>
                         {bookings.data.map((b) => (
-                            <tr key={b.id} className="cursor-pointer hover:bg-stone-50" onClick={() => router.visit(route('admin.bookings.show', b.id))}>
+                            <tr key={b.id} className="cursor-pointer" onClick={() => router.visit(route('admin.bookings.show', b.id))}>
                                 <td className="px-4 py-3 font-mono text-xs">
                                     <Link href={route('admin.bookings.show', b.id)} className="text-forest-700 hover:underline">
                                         {b.reference}
@@ -73,7 +84,11 @@ export default function BookingsIndex({ bookings, filters, statuses }) {
                                     {formatDate(b.check_in, { day: 'numeric', month: 'short' })} → {formatDate(b.check_out)}
                                 </td>
                                 <td className="px-4 py-3">{b.guests}</td>
-                                <td className="whitespace-nowrap px-4 py-3">{formatLKR(b.total_price)}</td>
+                                <td className="px-4 py-3">
+                                    <SourceBadge source={b.source} reference={b.external_reference} />
+                                    {b.external_reference && <span className="mt-0.5 block font-mono text-[11px] text-stone-500">{b.external_reference}</span>}
+                                </td>
+                                <td className="num whitespace-nowrap px-4 py-3 font-medium">{formatLKR(b.total_price)}</td>
                                 <td className="px-4 py-3">
                                     <StatusBadge status={b.status} />
                                 </td>
@@ -81,8 +96,10 @@ export default function BookingsIndex({ bookings, filters, statuses }) {
                         ))}
                         {bookings.data.length === 0 && (
                             <tr>
-                                <td colSpan={7} className="px-4 py-10 text-center text-stone-500">
-                                    No bookings found.
+                                <td colSpan={8}>
+                                    <EmptyState icon={CalendarDays} title="No bookings found">
+                                        Try a different search or filter.
+                                    </EmptyState>
                                 </td>
                             </tr>
                         )}

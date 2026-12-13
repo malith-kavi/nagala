@@ -16,7 +16,7 @@ export default function Messages({ messages }) {
 
     return (
         <AdminLayout title="Messages">
-            <div className="divide-y divide-stone-100 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-stone-200">
+            <div className="divide-y divide-stone-100 overflow-hidden admin-panel">
                 {messages.data.map((m) => (
                     <div key={m.id} className={m.read_at ? '' : 'bg-sky-50/50'}>
                         <button type="button" onClick={() => toggleOpen(m)} className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-stone-50">

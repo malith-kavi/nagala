@@ -19,7 +19,7 @@ class CottageController extends Controller
     public function index(): Response
     {
         return Inertia::render('Admin/Cottages/Index', [
-            'cottages' => Cottage::withCount('bookings')->orderBy('sort_order')->orderBy('id')->get(),
+            'cottages' => Cottage::withCount('bookings')->orderBy('sort_order')->orderBy('id')->get()->makeVisible('booking_com_price_per_night'),
         ]);
     }
 
@@ -38,7 +38,7 @@ class CottageController extends Controller
 
     public function edit(Cottage $cottage): Response
     {
-        return Inertia::render('Admin/Cottages/Form', ['cottage' => $cottage, 'featureOptions' => Cottage::FEATURES]);
+        return Inertia::render('Admin/Cottages/Form', ['cottage' => $cottage->makeVisible('booking_com_price_per_night'), 'featureOptions' => Cottage::FEATURES]);
     }
 
     public function update(Request $request, Cottage $cottage): RedirectResponse
@@ -80,6 +80,7 @@ class CottageController extends Controller
             // Older free-text entries already on this cottage may stay until the admin unticks them.
             'features.*' => ['string', Rule::in([...array_keys(Cottage::FEATURES), ...($cottage->features ?? [])])],
             'price_per_night' => ['required', 'integer', 'min:0'],
+            'booking_com_price_per_night' => ['nullable', 'integer', 'min:0'],
             'units' => ['required', 'integer', 'min:1', 'max:50'],
             'is_active' => ['boolean'],
             'sort_order' => ['nullable', 'integer'],

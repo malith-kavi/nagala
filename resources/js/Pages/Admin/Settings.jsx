@@ -55,7 +55,7 @@ export default function Settings({ settings }) {
 
     return (
         <AdminLayout title="Settings">
-            <form onSubmit={submit} className="max-w-4xl space-y-8 rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+            <form onSubmit={submit} className="max-w-4xl space-y-8 admin-panel p-6">
                 <section>
                     <h2 className="font-semibold text-stone-900">Website images</h2>
                     <p className="text-sm text-stone-500">Large landscape photos work best (at least 1920 px wide).</p>

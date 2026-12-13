@@ -36,16 +36,24 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $request->user(),
+                'canUsePos' => (bool) $request->user()?->canUsePos(),
             ],
             'settings' => fn () => Setting::forFrontend(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
-            'adminCounts' => fn () => $request->user()?->is_admin ? [
-                'pendingBookings' => Booking::where('status', Booking::STATUS_PENDING)->count(),
-                'unreadMessages' => ContactMessage::whereNull('read_at')->count(),
-            ] : null,
+            'adminCounts' => fn () => match (true) {
+                (bool) $request->user()?->is_admin => [
+                    'pendingBookings' => Booking::where('status', Booking::STATUS_PENDING)->count(),
+                    'unreadMessages' => ContactMessage::whereNull('read_at')->count(),
+                    'inHouse' => Booking::where('status', Booking::STATUS_CHECKED_IN)->count(),
+                ],
+                (bool) $request->user()?->canUsePos() => [
+                    'inHouse' => Booking::where('status', Booking::STATUS_CHECKED_IN)->count(),
+                ],
+                default => null,
+            },
         ];
     }
 }

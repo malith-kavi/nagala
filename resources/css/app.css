@@ -50,6 +50,47 @@
         @apply btn border border-forest-700 text-forest-700 hover:bg-forest-50 focus-visible:ring-forest-500;
     }
 
+    /* Admin screens: a quieter secondary button, a compact size and one table style for every list. */
+    .btn-secondary {
+        @apply btn border border-stone-300 bg-white text-stone-700 shadow-sm hover:bg-stone-50 focus-visible:ring-forest-500;
+    }
+
+    .btn-danger {
+        @apply btn bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500;
+    }
+
+    .btn-sm {
+        @apply px-3 py-1.5 text-xs;
+    }
+
+    .admin-panel {
+        @apply rounded-xl bg-white shadow-sm ring-1 ring-stone-200;
+    }
+
+    .admin-table {
+        @apply min-w-full text-sm;
+    }
+
+    .admin-table thead {
+        @apply bg-stone-50 text-left text-xs font-semibold uppercase tracking-wide text-stone-500;
+    }
+
+    .admin-table th {
+        @apply whitespace-nowrap px-4 py-3 font-semibold;
+    }
+
+    .admin-table td {
+        @apply px-4 py-3 align-middle;
+    }
+
+    .admin-table tbody tr {
+        @apply border-t border-stone-100 transition-colors hover:bg-stone-50/70;
+    }
+
+    .admin-table .num {
+        @apply text-right tabular-nums;
+    }
+
     .card {
         /* isolate keeps Safari clipping the rounded corners while the photo zooms on hover */
         @apply isolate overflow-hidden rounded-xl bg-white shadow-[0_8px_30px_rgba(20,56,32,0.10)];

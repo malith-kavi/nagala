@@ -37,7 +37,7 @@ export default function PackageForm({ package: pkg, cottages, inclusionOptions }
 
     return (
         <AdminLayout title={editing ? `Edit ${pkg.name}` : 'New package'}>
-            <form onSubmit={submit} className="max-w-5xl space-y-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+            <form onSubmit={submit} className="max-w-5xl space-y-6 admin-panel p-6">
                 <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Name *" error={errors.name}>

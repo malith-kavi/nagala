@@ -17,15 +17,17 @@ class BookingController extends Controller
 {
     public function index(Request $request): Response
     {
-        $filters = $request->only('status', 'search', 'when');
+        $filters = $request->only('status', 'search', 'when', 'source');
 
         $bookings = Booking::with('cottage:id,name', 'package:id,name')
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when($filters['source'] ?? null, fn ($q, $source) => $q->where('source', $source))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($q) => $q
                 ->where('reference', 'like', "%{$search}%")
                 ->orWhere('name', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")
-                ->orWhere('phone', 'like', "%{$search}%")))
+                ->orWhere('phone', 'like', "%{$search}%")
+                ->orWhere('external_reference', 'like', "%{$search}%")))
             ->when(($filters['when'] ?? null) === 'upcoming', fn ($q) => $q->where('check_out', '>=', now()->toDateString())->orderBy('check_in'))
             ->when(($filters['when'] ?? null) === 'past', fn ($q) => $q->where('check_out', '<', now()->toDateString())->orderByDesc('check_in'))
             ->latest()
@@ -36,6 +38,7 @@ class BookingController extends Controller
             'bookings' => $bookings,
             'filters' => $filters,
             'statuses' => Booking::STATUSES,
+            'sources' => Booking::SOURCES,
         ]);
     }
 
@@ -44,18 +47,25 @@ class BookingController extends Controller
         return Inertia::render('Admin/Bookings/Show', [
             'booking' => $booking->load('cottage', 'package'),
             'statuses' => Booking::STATUSES,
+            'hasFolio' => $booking->folio()->exists(),
+            'canCheckIn' => $booking->status === Booking::STATUS_CONFIRMED && ! $booking->check_in->isAfter(today()),
         ]);
     }
 
     public function updateStatus(Request $request, Booking $booking, AvailabilityService $availability): RedirectResponse
     {
         $data = $request->validate([
-            'status' => ['required', Rule::in(Booking::STATUSES)],
+            'status' => ['required', Rule::in(Booking::MANUAL_STATUSES)],
             'notify' => ['boolean'],
         ]);
 
         if ($data['status'] === $booking->status) {
             return back();
+        }
+
+        // A stay in progress or finished has a room bill; it is changed from the POS, not here.
+        if (in_array($booking->status, [Booking::STATUS_CHECKED_IN, Booking::STATUS_CHECKED_OUT], true)) {
+            return back()->with('error', 'This guest has checked in, so the booking can no longer be changed here. Use the room bill in the POS.');
         }
 
         // Re-activating a cancelled booking must not overbook the cottage.
@@ -66,7 +76,7 @@ class BookingController extends Controller
 
         $booking->update(['status' => $data['status']]);
 
-        if ($request->boolean('notify', true)) {
+        if ($request->boolean('notify', true) && $booking->email) {
             Mail::to($booking->email)->queue(new BookingStatusChanged($booking));
         }
 

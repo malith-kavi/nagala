@@ -15,7 +15,7 @@ export default function MenuIndex({ meals }) {
         >
             <div className="grid gap-5 xl:grid-cols-3">
                 {meals.map((meal) => (
-                    <div key={meal.key} className="rounded-xl bg-white shadow-sm ring-1 ring-stone-200">
+                    <div key={meal.key} className="admin-panel">
                         <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3">
                             <h2 className="font-semibold text-stone-900">{meal.label}</h2>
                             <Link

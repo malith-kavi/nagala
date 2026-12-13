@@ -1,12 +1,13 @@
 import DeleteButton from '@/Components/Admin/DeleteButton';
+import SourceBadge from '@/Components/Admin/SourceBadge';
 import StatusBadge from '@/Components/Admin/StatusBadge';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR, whatsappLink } from '@/lib/format';
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, Check, Mail, Phone, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Check, LogIn, Mail, Phone, Receipt, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 
-export default function BookingShow({ booking }) {
+export default function BookingShow({ booking, hasFolio, canCheckIn }) {
     const [notify, setNotify] = useState(true);
     const setStatus = (status) => router.patch(route('admin.bookings.status', booking.id), { status, notify }, { preserveScroll: true });
 
@@ -17,7 +18,10 @@ export default function BookingShow({ booking }) {
         ['Check-out', formatDate(booking.check_out, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })],
         ['Nights', booking.nights],
         ['Guests', booking.guests],
-        ['Total (pay on arrival)', formatLKR(booking.total_price)],
+        ['Source', <SourceBadge key="source" source={booking.source} />],
+        ...(booking.external_reference ? [['Booking.com ref', <span key="ref" className="font-mono">{booking.external_reference}</span>]] : []),
+        ...(booking.rate_per_night ? [['Rate / night', formatLKR(booking.rate_per_night)]] : []),
+        [booking.source === 'booking_com' ? 'Total' : 'Total (pay on arrival)', formatLKR(booking.total_price)],
         ['Requested on', formatDate(booking.created_at)],
     ];
 
@@ -28,7 +32,7 @@ export default function BookingShow({ booking }) {
             </Link>
 
             <div className="grid max-w-5xl gap-6 lg:grid-cols-[1fr_320px]">
-                <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+                <section className="admin-panel p-6">
                     <div className="flex items-center justify-between">
                         <h2 className="font-mono text-lg font-semibold">{booking.reference}</h2>
                         <StatusBadge status={booking.status} />
@@ -50,14 +54,16 @@ export default function BookingShow({ booking }) {
                 </section>
 
                 <div className="space-y-6">
-                    <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+                    <section className="admin-panel p-6">
                         <h3 className="font-semibold text-stone-900">{booking.name}</h3>
                         <ul className="mt-3 space-y-2 text-sm">
-                            <li>
-                                <a href={`mailto:${booking.email}`} className="flex items-center gap-2 text-forest-700 hover:underline">
-                                    <Mail className="h-4 w-4" /> {booking.email}
-                                </a>
-                            </li>
+                            {booking.email && (
+                                <li>
+                                    <a href={`mailto:${booking.email}`} className="flex items-center gap-2 text-forest-700 hover:underline">
+                                        <Mail className="h-4 w-4" /> {booking.email}
+                                    </a>
+                                </li>
+                            )}
                             <li>
                                 <a href={`tel:${booking.phone}`} className="flex items-center gap-2 text-forest-700 hover:underline">
                                     <Phone className="h-4 w-4" /> {booking.phone}
@@ -65,7 +71,10 @@ export default function BookingShow({ booking }) {
                             </li>
                             <li>
                                 <a
-                                    href={whatsappLink(booking.phone, `Hi ${booking.name}, this is Nagala Eco Cottage about your booking ${booking.reference}.`)}
+                                    href={whatsappLink(
+                                        booking.phone,
+                                        `Hi ${booking.name}, this is Nagala Eco Cottage about your booking ${booking.reference}.`,
+                                    )}
                                     target="_blank"
                                     rel="noreferrer"
                                     className="text-sm text-green-700 hover:underline"
@@ -76,26 +85,53 @@ export default function BookingShow({ booking }) {
                         </ul>
                     </section>
 
-                    <section className="space-y-3 rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+                    <section className="space-y-3 admin-panel p-6">
                         <h3 className="font-semibold text-stone-900">Actions</h3>
-                        {booking.status !== 'confirmed' && (
-                            <button onClick={() => setStatus('confirmed')} className="btn w-full bg-green-600 text-white hover:bg-green-700">
-                                {booking.status === 'cancelled' ? <RotateCcw className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-                                {booking.status === 'cancelled' ? 'Restore & confirm' : 'Confirm booking'}
-                            </button>
-                        )}
-                        {booking.status !== 'cancelled' && (
+                        {canCheckIn && (
                             <button
-                                onClick={() => window.confirm('Cancel this booking?') && setStatus('cancelled')}
-                                className="btn w-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                                onClick={() => window.confirm(`Check in ${booking.name}?`) && router.post(route('admin.pos.stays.check-in', booking.id))}
+                                className="btn w-full bg-forest-700 text-white hover:bg-forest-800"
                             >
-                                <X className="h-4 w-4" /> Cancel booking
+                                <LogIn className="h-4 w-4" /> Check in
                             </button>
                         )}
-                        <label className="flex items-center gap-2 text-sm text-stone-600">
-                            <input type="checkbox" className="rounded text-forest-700" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-                            Email the guest about status changes
-                        </label>
+                        {hasFolio && (
+                            <Link
+                                href={route('admin.pos.folio.show', booking.id)}
+                                className="btn w-full border border-forest-700 text-forest-700 hover:bg-forest-50"
+                            >
+                                <Receipt className="h-4 w-4" /> Room bill
+                            </Link>
+                        )}
+                        {['checked_in', 'checked_out'].includes(booking.status) ? null : (
+                            <>
+                                {booking.status !== 'confirmed' && (
+                                    <button onClick={() => setStatus('confirmed')} className="btn w-full bg-green-600 text-white hover:bg-green-700">
+                                        {booking.status === 'cancelled' ? <RotateCcw className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                                        {booking.status === 'cancelled' ? 'Restore & confirm' : 'Confirm booking'}
+                                    </button>
+                                )}
+                                {booking.status !== 'cancelled' && (
+                                    <button
+                                        onClick={() => window.confirm('Cancel this booking?') && setStatus('cancelled')}
+                                        className="btn w-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                                    >
+                                        <X className="h-4 w-4" /> Cancel booking
+                                    </button>
+                                )}
+                                {booking.email && (
+                                    <label className="flex items-center gap-2 text-sm text-stone-600">
+                                        <input
+                                            type="checkbox"
+                                            className="rounded text-forest-700"
+                                            checked={notify}
+                                            onChange={(e) => setNotify(e.target.checked)}
+                                        />
+                                        Email the guest about status changes
+                                    </label>
+                                )}
+                            </>
+                        )}
                         <div className="border-t border-stone-100 pt-3">
                             <DeleteButton
                                 href={route('admin.bookings.destroy', booking.id)}

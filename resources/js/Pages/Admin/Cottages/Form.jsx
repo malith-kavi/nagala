@@ -19,6 +19,7 @@ export default function CottageForm({ cottage, featureOptions }) {
         beds: cottage?.beds ?? '',
         features: cottage?.features ?? [],
         price_per_night: cottage?.price_per_night ?? '',
+        booking_com_price_per_night: cottage?.booking_com_price_per_night ?? '',
         units: cottage?.units ?? 1,
         is_active: cottage?.is_active ?? true,
         sort_order: cottage?.sort_order ?? 0,
@@ -46,7 +47,7 @@ export default function CottageForm({ cottage, featureOptions }) {
 
     return (
         <AdminLayout title={editing ? `Edit ${cottage.name}` : 'New cottage'}>
-            <form onSubmit={submit} className="max-w-5xl space-y-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+            <form onSubmit={submit} className="max-w-5xl space-y-6 admin-panel p-6">
                 <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Name *" error={errors.name}>
@@ -61,8 +62,22 @@ export default function CottageForm({ cottage, featureOptions }) {
                         <Field label="Full description" error={errors.description} className="sm:col-span-2" hint="Blank line = new paragraph">
                             <textarea rows={6} className="input" value={data.description} onChange={(e) => setData('description', e.target.value)} />
                         </Field>
-                        <Field label="Price per night (LKR) *" error={errors.price_per_night}>
+                        <Field label="Local price per night (LKR) *" error={errors.price_per_night} hint="Shown on the website and used for direct bookings">
                             <input type="number" min="0" className="input" value={data.price_per_night} onChange={(e) => setData('price_per_night', e.target.value)} required />
+                        </Field>
+                        <Field
+                            label="Booking.com price per night (LKR)"
+                            error={errors.booking_com_price_per_night}
+                            hint="Staff only. Leave empty to use the local price."
+                        >
+                            <input
+                                type="number"
+                                min="0"
+                                className="input"
+                                value={data.booking_com_price_per_night ?? ''}
+                                placeholder={data.price_per_night ? String(data.price_per_night) : ''}
+                                onChange={(e) => setData('booking_com_price_per_night', e.target.value)}
+                            />
                         </Field>
                         <Field label="Units available *" error={errors.units} hint="How many cottages of this type you have">
                             <input type="number" min="1" className="input" value={data.units} onChange={(e) => setData('units', e.target.value)} required />

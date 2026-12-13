@@ -20,7 +20,7 @@ export default function MenuForm({ section, meals, defaultMeal = 'breakfast' }) 
 
     return (
         <AdminLayout title={editing ? `Edit ${section.title}` : 'New menu section'}>
-            <form onSubmit={submit} className="max-w-3xl space-y-6 rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+            <form onSubmit={submit} className="max-w-3xl space-y-6 admin-panel p-6">
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Meal *" error={errors.meal}>
                         <select className="input" value={data.meal} onChange={(e) => setData('meal', e.target.value)}>

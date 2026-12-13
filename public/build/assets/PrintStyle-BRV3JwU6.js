@@ -1,0 +1,1 @@
+import{j as r}from"./app-DWhPgw1y.js";function m({paper:t}){const e=t==="receipt"?"@page { size: 80mm auto; margin: 0; }":"@page { size: A4; margin: 14mm; }";return r.jsx("style",{children:`@media print { ${e} html, body { background: #fff !important; } }`})}export{m as P};

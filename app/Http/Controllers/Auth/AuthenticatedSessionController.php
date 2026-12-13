@@ -33,9 +33,13 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return $request->user()->is_admin
-            ? redirect()->intended(route('admin.dashboard', absolute: false))
-            : redirect()->intended(route('home', absolute: false));
+        $user = $request->user();
+
+        return match (true) {
+            $user->is_admin => redirect()->intended(route('admin.dashboard', absolute: false)),
+            $user->canUsePos() => redirect()->intended(route('admin.pos.sale', absolute: false)),
+            default => redirect()->intended(route('home', absolute: false)),
+        };
     }
 
     /**

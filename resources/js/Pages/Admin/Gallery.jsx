@@ -70,7 +70,7 @@ export default function Gallery({ images, categories }) {
 
     return (
         <AdminLayout title="Gallery">
-            <form onSubmit={submit} className="mb-8 rounded-xl bg-white p-5 shadow-sm ring-1 ring-stone-200">
+            <form onSubmit={submit} className="mb-8 admin-panel p-5">
                 <h2 className="font-semibold text-stone-900">Upload photos</h2>
                 <p className="mt-1 text-sm text-stone-500">Photos added to a cottage appear here automatically.</p>
                 <div className="mt-4 grid gap-4 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end">

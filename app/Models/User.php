@@ -23,7 +23,10 @@ class User extends Authenticatable
         'email',
         'password',
         'is_admin',
+        'role',
     ];
+
+    public const ROLE_CASHIER = 'cashier';
 
     /**
      * The attributes that should be hidden for serialization.
@@ -47,5 +50,11 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_admin' => 'boolean',
         ];
+    }
+
+    /** Admins and cashiers may use the POS; only admins see the rest of the admin panel. */
+    public function canUsePos(): bool
+    {
+        return $this->is_admin || $this->role === self::ROLE_CASHIER;
     }
 }

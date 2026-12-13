@@ -49,10 +49,13 @@ class Cottage extends Model
 
     protected $fillable = [
         'name', 'slug', 'short_description', 'description', 'max_guests', 'beds',
-        'features', 'price_per_night', 'units', 'cover_image', 'images', 'is_active', 'sort_order',
+        'features', 'price_per_night', 'booking_com_price_per_night', 'units', 'cover_image', 'images', 'is_active', 'sort_order',
     ];
 
     protected $appends = ['image_urls', 'feature_list'];
+
+    /** The Booking.com rate is for staff only; the public pages must never send it. Admin screens makeVisible() it. */
+    protected $hidden = ['booking_com_price_per_night'];
 
     /**
      * Left out where cottages are listed (cards, the booking form): the long text, every photo and
@@ -71,6 +74,7 @@ class Cottage extends Model
             'images' => 'array',
             'is_active' => 'boolean',
             'price_per_night' => 'integer',
+            'booking_com_price_per_night' => 'integer',
             'max_guests' => 'integer',
             'units' => 'integer',
         ];
@@ -97,6 +101,12 @@ class Cottage extends Model
     public static function orderFeatures(array $selected): array
     {
         return static::inListOrder($selected, self::FEATURES);
+    }
+
+    /** The nightly rate to start a Booking.com booking from: its own rate, or the local one when none is set. */
+    public function bookingComRate(): int
+    {
+        return $this->booking_com_price_per_night ?? $this->price_per_night;
     }
 
     public function scopeActive(Builder $query): Builder
