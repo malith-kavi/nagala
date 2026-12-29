@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Admin\Pos;
 
+use App\Http\Controllers\Admin\Pos\Concerns\ValidatesPos;
 use App\Http\Controllers\Controller;
+use App\Models\Bill;
 use App\Models\Booking;
 use App\Models\Cottage;
+use App\Models\Payment;
 use App\Models\PosCustomer;
 use App\Services\AvailabilityService;
 use App\Services\BillingService;
@@ -20,6 +23,8 @@ use Inertia\Response;
 
 class RoomController extends Controller
 {
+    use ValidatesPos;
+
     public function __construct(private AvailabilityService $availability) {}
 
     /** Days in the date strip above the room cards. */
@@ -40,8 +45,9 @@ class RoomController extends Controller
         $next = $date->addDay()->toDateString();
         $isToday = $day === $today->toDateString();
 
-        $guest = ['id', 'reference', 'cottage_id', 'name', 'phone', 'guests', 'check_in', 'check_out', 'status', 'source'];
+        $guest = ['id', 'reference', 'cottage_id', 'group_id', 'name', 'phone', 'guests', 'check_in', 'check_out', 'status', 'source', 'total_price'];
         $staying = Booking::blocking()->overlapping($day, $next)->orderBy('check_in')->get($guest);
+        $this->addGroupDetails($staying);
         // On today's page, guests who should have left already are still listed until they check out.
         $leaving = Booking::query()
             ->when($isToday,
@@ -82,7 +88,39 @@ class RoomController extends Controller
             'days' => $this->dayStrip($date->subDays(3), $cottages->sum('units')),
             // A closure, so changing the date (which reloads only the room data) skips it.
             'customers' => fn () => PosCustomer::orderBy('name')->get(['id', 'name', 'phone', 'email']),
+            'methods' => fn () => Payment::METHODS,
         ]);
+    }
+
+    /**
+     * For each stay not yet checked in, what the check-in box needs: the cottages it checks in
+     * (all of a group's), their room price and the advance already paid. Checked-in stays get
+     * the size of their group only.
+     *
+     * @param  \Illuminate\Support\Collection<int, Booking>  $stays
+     */
+    private function addGroupDetails($stays): void
+    {
+        $groupIds = $stays->pluck('group_id')->filter()->unique()->values();
+        $members = Booking::with('cottage:id,name')->whereIn('group_id', $groupIds)->orderBy('id')
+            ->get(['id', 'group_id', 'cottage_id', 'total_price'])->groupBy('group_id');
+        $leadIds = $stays->map(fn (Booking $b) => $b->group_id ?: $b->id)->unique()->values();
+        $paid = Bill::where('type', Bill::TYPE_ROOM)->where('status', Bill::STATUS_OPEN)
+            ->whereIn('booking_id', $leadIds)->pluck('paid_amount', 'booking_id');
+        $names = Cottage::pluck('name', 'id');
+
+        foreach ($stays as $b) {
+            $group = $b->group_id ? $members->get($b->group_id, collect()) : collect([$b]);
+            $b->setAttribute('group_size', $b->group_id ? $group->count() : 1);
+            if ($b->status === Booking::STATUS_CHECKED_IN) {
+                continue;
+            }
+            $b->setAttribute('checkin', [
+                'cottages' => $group->map(fn ($m) => $names[$m->cottage_id] ?? 'Cottage')->values(),
+                'total' => (int) $group->sum('total_price'),
+                'paid' => (int) ($paid[$b->group_id ?: $b->id] ?? 0),
+            ]);
+        }
     }
 
     /**
@@ -161,13 +199,18 @@ class RoomController extends Controller
         ];
     }
 
-    /** A booking made at the front desk, optionally checked in straight away. */
+    /**
+     * A booking made at the front desk, optionally checked in straight away. Several cottages
+     * (one row each) can be booked at once for one guest: they become a group sharing one room
+     * bill. A discount on the room price and an advance can be taken with it.
+     */
     public function walkIn(Request $request, BillingService $billing): RedirectResponse
     {
         $data = $request->validate([
-            'cottage_id' => ['required', 'exists:cottages,id'],
+            'rooms' => ['required', 'array', 'min:1', 'max:10'],
+            'rooms.*.cottage_id' => ['required', 'integer', 'exists:cottages,id'],
+            'rooms.*.guests' => ['required', 'integer', 'min:1', 'max:20'],
             ...$this->stayDateRules(),
-            'guests' => ['required', 'integer', 'min:1', 'max:20'],
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'string', 'max:40'],
             'email' => ['nullable', 'email', 'max:190'],
@@ -175,60 +218,128 @@ class RoomController extends Controller
             'check_in_now' => ['boolean'],
             'source' => ['nullable', Rule::in(Booking::SOURCES)],
             // Only a Booking.com booking takes a rate from the form; a local one always uses the cottage's price.
-            'rate_per_night' => ['exclude_unless:source,'.Booking::SOURCE_BOOKING_COM, 'required', 'integer', 'min:0', 'max:10000000'],
+            'rooms.*.rate_per_night' => ['exclude_unless:source,'.Booking::SOURCE_BOOKING_COM, 'required', 'integer', 'min:0', 'max:10000000'],
             'external_reference' => ['exclude_unless:source,'.Booking::SOURCE_BOOKING_COM, 'nullable', 'string', 'max:60'],
+            ...$this->discountRules(),
+            ...$this->paymentRules(required: false),
+            // Ticked "Show in USD": the rate the room bill shows the price in dollars at.
+            ...$this->usdRateRules(),
         ]);
         $source = $data['source'] ?? Booking::SOURCE_LOCAL;
+        $usdRate = isset($data['usd_rate']) && (float) $data['usd_rate'] > 0 ? (float) $data['usd_rate'] : null;
+        $rooms = array_values($data['rooms']);
 
-        $cottage = Cottage::findOrFail($data['cottage_id']);
-        if ($data['guests'] > $cottage->max_guests) {
-            throw ValidationException::withMessages(['guests' => "The {$cottage->name} sleeps up to {$cottage->max_guests} guests."]);
+        $cottages = Cottage::whereIn('id', array_column($rooms, 'cottage_id'))->get()->keyBy('id');
+        foreach ($rooms as $i => $room) {
+            $cottage = $cottages[$room['cottage_id']];
+            if ($room['guests'] > $cottage->max_guests) {
+                throw ValidationException::withMessages(["rooms.$i.guests" => "The {$cottage->name} sleeps up to {$cottage->max_guests} guests."]);
+            }
         }
 
-        $booking = DB::transaction(function () use ($data, $cottage, $source) {
-            Cottage::whereKey($cottage->id)->lockForUpdate()->first();
+        $checkInNow = $request->boolean('check_in_now') && $data['check_in'] === today()->toDateString();
 
-            if (! $this->availability->isAvailable($cottage, $data['check_in'], $data['check_out'])) {
-                throw ValidationException::withMessages(['check_in' => "The {$cottage->name} is fully booked for those dates."]);
+        $lead = DB::transaction(function () use ($data, $rooms, $cottages, $source, $usdRate, $billing, $request, $checkInNow) {
+            // Locked in id order, so two tills booking the same cottages can't deadlock.
+            Cottage::whereIn('id', $cottages->keys()->sort()->values())->orderBy('id')->lockForUpdate()->get();
+
+            foreach (array_count_values(array_column($rooms, 'cottage_id')) as $cottageId => $wanted) {
+                $cottage = $cottages[$cottageId];
+                $free = $this->availability->unitsAvailable($cottage, $data['check_in'], $data['check_out']);
+                if ($free < $wanted) {
+                    throw ValidationException::withMessages(['check_in' => $free === 0
+                        ? "The {$cottage->name} is fully booked for those dates."
+                        : "Only {$free} of the {$cottage->name} ".($free === 1 ? 'is' : 'are').' free for those dates.']);
+                }
             }
 
             $nights = (int) CarbonImmutable::parse($data['check_in'])->diffInDays(CarbonImmutable::parse($data['check_out']));
-            [$rate, $total] = $source === Booking::SOURCE_BOOKING_COM
-                ? [(int) $data['rate_per_night'], $nights * (int) $data['rate_per_night']]
-                : [$cottage->price_per_night, $this->availability->quote($cottage, null, $data['check_in'], $data['check_out'])];
+            $priced = array_map(function ($room) use ($cottages, $source, $nights, $data) {
+                $cottage = $cottages[$room['cottage_id']];
+                [$rate, $gross] = $source === Booking::SOURCE_BOOKING_COM
+                    ? [(int) $room['rate_per_night'], $nights * (int) $room['rate_per_night']]
+                    : [$cottage->price_per_night, $this->availability->quote($cottage, null, $data['check_in'], $data['check_out'])];
 
-            return Booking::create([
-                'cottage_id' => $cottage->id,
-                'check_in' => $data['check_in'],
-                'check_out' => $data['check_out'],
-                'guests' => $data['guests'],
-                'name' => $data['name'],
-                'phone' => $data['phone'],
-                'email' => $data['email'] ?? null,
-                'notes' => $data['notes'] ?? null,
-                'total_price' => $total,
-                'rate_per_night' => $rate,
-                'source' => $source,
-                'external_reference' => $data['external_reference'] ?? null,
-                'status' => Booking::STATUS_CONFIRMED,
-            ]);
+                return [...$room, 'rate' => $rate, 'gross' => $gross];
+            }, $rooms);
+
+            // One discount on the whole booking, shared out over the cottages by their price.
+            $discountValue = (int) ($data['discount_value'] ?? 0);
+            $discountType = $discountValue > 0 ? ($data['discount_type'] ?? 'amount') : null;
+            $grossTotal = array_sum(array_column($priced, 'gross'));
+            $discountLeft = Bill::discountFor($grossTotal, $discountType, $discountValue);
+            $grossLeft = $grossTotal;
+
+            $lead = null;
+            foreach ($priced as $room) {
+                $share = $grossLeft > 0 ? (int) round($discountLeft * $room['gross'] / $grossLeft) : 0;
+                $discountLeft -= $share;
+                $grossLeft -= $room['gross'];
+
+                $booking = Booking::create([
+                    'cottage_id' => $room['cottage_id'],
+                    'group_id' => $lead?->id,
+                    'check_in' => $data['check_in'],
+                    'check_out' => $data['check_out'],
+                    'guests' => $room['guests'],
+                    'name' => $data['name'],
+                    'phone' => $data['phone'],
+                    'email' => $data['email'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                    'total_price' => $room['gross'] - $share,
+                    'rate_per_night' => $room['rate'],
+                    'discount_type' => $share > 0 ? $discountType : null,
+                    'discount_value' => $share > 0 ? $discountValue : 0,
+                    'discount_amount' => $share,
+                    'source' => $source,
+                    'external_reference' => $data['external_reference'] ?? null,
+                    'usd_rate' => $usdRate,
+                    'status' => Booking::STATUS_CONFIRMED,
+                ]);
+                $lead ??= $booking;
+            }
+
+            if (count($priced) > 1) {
+                $lead->update(['group_id' => $lead->id]);
+            }
+
+            $payments = $data['payments'] ?? [];
+            if ($checkInNow) {
+                $billing->checkIn($lead, $request->user(), $payments);
+            } elseif (collect($payments)->sum(fn ($p) => (int) ($p['amount'] ?? 0)) > 0) {
+                $billing->takeAdvance($lead, $request->user(), $payments);
+            }
+
+            return $lead;
         });
 
-        if ($request->boolean('check_in_now') && $data['check_in'] === today()->toDateString()) {
-            $billing->checkIn($booking, $request->user());
-
-            return redirect()->route('admin.pos.folio.show', $booking)->with('success', "{$booking->name} is checked in ({$booking->reference}).");
+        $what = count($rooms) > 1 ? count($rooms).' cottages' : 'booking';
+        if ($checkInNow) {
+            return redirect()->route('admin.pos.folio.show', $lead)->with('success', "{$lead->name} is checked in ({$lead->reference}, {$what}).");
         }
 
         // Back to wherever it was made from: the Rooms page or the New sale page's Booking tab.
-        return redirect()->back(fallback: route('admin.pos.rooms.index'))->with('success', "Walk-in booking {$booking->reference} saved.");
+        return redirect()->back(fallback: route('admin.pos.rooms.index'))->with('success', "Walk-in booking {$lead->reference} saved ({$what}).");
     }
 
+    /** Check a guest in (their whole group, if they booked several cottages), taking any advance paid on arrival. */
     public function checkIn(Request $request, Booking $booking, BillingService $billing): RedirectResponse
     {
-        $billing->checkIn($booking, $request->user());
+        $data = $request->validate($this->paymentRules(required: false));
 
-        return redirect()->route('admin.pos.folio.show', $booking)->with('success', "{$booking->name} is checked in.");
+        $billing->checkIn($booking, $request->user(), $data['payments'] ?? []);
+
+        return redirect()->route('admin.pos.folio.show', $booking->folioBooking())->with('success', "{$booking->name} is checked in.");
+    }
+
+    /** An advance on a booking, before arrival or during the stay. */
+    public function advance(Request $request, Booking $booking, BillingService $billing): RedirectResponse
+    {
+        $data = $request->validate($this->paymentRules());
+
+        $billing->takeAdvance($booking, $request->user(), $data['payments']);
+
+        return back()->with('success', 'Advance received.');
     }
 
     public function checkOut(Booking $booking, BillingService $billing): RedirectResponse
@@ -236,6 +347,6 @@ class RoomController extends Controller
         $billing->checkOut($booking);
 
         // The till prints the closed room bill for the guest straight away.
-        return redirect()->route('admin.pos.folio.show', [$booking, 'print' => 1])->with('success', "{$booking->name} is checked out.");
+        return redirect()->route('admin.pos.folio.show', [$booking->folioBooking(), 'print' => 1])->with('success', "{$booking->name} is checked out.");
     }
 }

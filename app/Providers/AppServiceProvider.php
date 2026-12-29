@@ -29,10 +29,12 @@ class AppServiceProvider extends ServiceProvider
 
         // The 80 mm print slips: the venue's details, local time and rupees without decimals.
         // A composer, because a child view's sections render before its layout's own @php code.
-        View::composer('pos.print.*', fn ($view) => $view->with([
+        // The A4 PDFs share them, with dollars to two decimals.
+        View::composer(['pos.print.*', 'pos.pdf.*'], fn ($view) => $view->with([
             'settings' => Setting::forFrontend(),
             'tz' => 'Asia/Colombo',
             'lkr' => fn ($amount) => number_format((int) $amount),
+            'usd' => fn ($amount) => number_format((float) $amount, 2),
         ]));
     }
 }

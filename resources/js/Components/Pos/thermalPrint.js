@@ -12,7 +12,10 @@ import { useEffect, useRef } from 'react';
 
 const AUTO_PRINT_KEY = 'pos-auto-print';
 
-/** Whether this till prints by itself after a sale or checkout. On unless turned off here. */
+/**
+ * Whether this till prints by itself after a sale or checkout. On unless turned off here.
+ * Callers also check the page's posPrinting prop: printing can be off for the whole POS.
+ */
 export const autoPrintEnabled = () => {
     try {
         return localStorage.getItem(AUTO_PRINT_KEY) !== 'off';

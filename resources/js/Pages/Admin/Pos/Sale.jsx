@@ -1,16 +1,20 @@
 import { SegmentedControl } from '@/Components/Admin/ui';
 import Modal from '@/Components/Modal';
+import { addItem, cartPayload, cartTotal, quantitiesOf, setLinePrice, setLineQty, unitPrice } from '@/Components/Pos/cart';
 import DiscountInput from '@/Components/Pos/DiscountInput';
 import ItemPicker from '@/Components/Pos/ItemPicker';
+import LinePrice from '@/Components/Pos/LinePrice';
+import ManualItemForm from '@/Components/Pos/ManualItemForm';
 import { discountFor, serviceChargeFor, toAmount } from '@/Components/Pos/money';
 import PaymentRows, { newPayment } from '@/Components/Pos/PaymentRows';
 import RoomBooking from '@/Components/Pos/RoomBooking';
+import { Usd } from '@/Components/Pos/UsdRate';
 import Field from '@/Components/Site/Field';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { BedDouble, Banknote, ChevronUp, Minus, Pencil, Plus, RotateCcw, ShoppingCart, Trash2, UserPlus, UtensilsCrossed, X } from 'lucide-react';
+import { BedDouble, Banknote, ChevronUp, Minus, Plus, ShoppingCart, Trash2, UserPlus, UtensilsCrossed, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 const TABS = [
@@ -20,12 +24,14 @@ const TABS = [
 const initialTab = () => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'booking' ? 'booking' : 'food');
 
 // The order survives a reload or a wander to another page, until it is billed.
-// A cart line is { id, name, price (menu), quantity, customPrice (this order only, or null) }.
+// Cart lines are described in Components/Pos/cart.js.
 const STORAGE_KEY = 'pos-cart';
 const emptyOrder = { cart: [], customerId: '', discount: { type: 'amount', value: '' }, notes: '' };
 const loadOrder = () => {
     try {
-        return { ...emptyOrder, ...JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '{}') };
+        const saved = { ...emptyOrder, ...JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '{}') };
+        // Orders saved before lines had keys.
+        return { ...saved, cart: saved.cart.map((l) => ({ ...l, key: l.key ?? String(l.id) })) };
     } catch {
         return emptyOrder;
     }
@@ -40,6 +46,8 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
     const [modal, setModal] = useState(null); // 'pay' | 'room' | 'customer'
     const [payments, setPayments] = useState([]);
     const [stayId, setStayId] = useState('');
+    // The LKR to USD rate for showing this bill's total in dollars too (optional).
+    const [usdRate, setUsdRate] = useState('');
     const [processing, setProcessing] = useState(false);
 
     const { cart, customerId, discount, notes } = order;
@@ -49,14 +57,15 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(order));
     }, [order]);
 
-    // Drop lines whose item has been removed or hidden since the order was started.
+    // Drop lines whose item has been removed or hidden since the order was started. Manual lines stay.
     useEffect(() => {
         const prices = new Map(categories.flatMap((c) => c.items).map((i) => [i.id, i]));
         setOrder((o) => ({
             ...o,
             cart: o.cart
-                .filter((l) => prices.has(l.id))
+                .filter((l) => l.manual || prices.has(l.id))
                 .map((l) => {
+                    if (l.manual) return l;
                     const price = prices.get(l.id).price;
                     return { ...l, name: prices.get(l.id).name, price, customPrice: l.customPrice === price ? null : (l.customPrice ?? null) };
                 }),
@@ -72,25 +81,19 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
         window.history.replaceState(window.history.state, '', url);
     };
 
-    const quantities = useMemo(() => Object.fromEntries(cart.map((l) => [l.id, l.quantity])), [cart]);
+    const quantities = useMemo(() => quantitiesOf(cart), [cart]);
     const itemCount = cart.reduce((t, l) => t + l.quantity, 0);
-    const subtotal = cart.reduce((t, l) => t + unitPrice(l) * l.quantity, 0);
-    const discountAmount = discountFor(subtotal, discount.type, discount.value);
+    const subtotal = cartTotal(cart);
+    // Service charge on the food first, then the discount off the amount with it in.
     const serviceChargeRate = Number(settings?.service_charge_percent) || 0;
-    const serviceCharge = serviceChargeFor(subtotal - discountAmount, serviceChargeRate);
-    const total = subtotal - discountAmount + serviceCharge;
+    const serviceCharge = serviceChargeFor(subtotal, serviceChargeRate);
+    const discountAmount = discountFor(subtotal + serviceCharge, discount.type, discount.value);
+    const total = subtotal + serviceCharge - discountAmount;
 
-    const add = (item) =>
-        update({
-            cart: cart.some((l) => l.id === item.id)
-                ? cart.map((l) => (l.id === item.id ? { ...l, quantity: l.quantity + 1 } : l))
-                : [...cart, { id: item.id, name: item.name, price: item.price, customPrice: null, quantity: 1 }],
-        });
-    // The price for this order only; back to null when it matches the menu again.
-    const setPrice = (id, value) =>
-        update({ cart: cart.map((l) => (l.id === id ? { ...l, customPrice: value === null || value === l.price ? null : value } : l)) });
-    const setQty = (id, quantity) =>
-        update({ cart: quantity <= 0 ? cart.filter((l) => l.id !== id) : cart.map((l) => (l.id === id ? { ...l, quantity } : l)) });
+    const add = (item) => update({ cart: addItem(cart, item) });
+    const addManual = (line) => update({ cart: [...cart, line] });
+    const setPrice = (key, value) => update({ cart: setLinePrice(cart, key, value) });
+    const setQty = (key, quantity) => update({ cart: setLineQty(cart, key, quantity) });
     const clear = () => setOrder(emptyOrder);
 
     const openPay = () => {
@@ -103,11 +106,12 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
             route('admin.pos.sale.store'),
             {
                 mode,
-                cart: cart.map(({ id, quantity, customPrice }) => ({ id, quantity, price: customPrice ?? null })),
+                cart: cartPayload(cart),
                 pos_customer_id: customerId || null,
                 discount_type: toAmount(discount.value) > 0 ? discount.type : null,
                 discount_value: toAmount(discount.value),
                 notes: notes || null,
+                usd_rate: usdRate || null,
                 booking_id: mode === 'room' ? stayId : null,
                 payments:
                     mode === 'pay'
@@ -120,10 +124,19 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                         : [],
             },
             {
+                // Charged to a room, the till stays on this page (nothing is printed): keep the
+                // page as it is and empty the order here, rather than reloading it from storage.
+                preserveState: mode === 'room',
                 onStart: () => setProcessing(true),
                 onFinish: () => setProcessing(false),
                 onSuccess: () => {
                     sessionStorage.removeItem(STORAGE_KEY);
+                    setUsdRate('');
+                    if (mode === 'room') {
+                        setOrder(emptyOrder);
+                        setModal(null);
+                        setSheet(false);
+                    }
                 },
             },
         );
@@ -151,7 +164,7 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
             </div>
 
             {tab === 'booking' ? (
-                <RoomBooking cottages={cottages} today={today} customers={customers} />
+                <RoomBooking cottages={cottages} today={today} customers={customers} methods={methods} />
             ) : (
             <div className="grid gap-6 pb-24 lg:grid-cols-[1fr_380px] lg:pb-0">
                 <section>
@@ -225,15 +238,15 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
 
                         <ul className="min-h-[96px] flex-1 divide-y divide-stone-100 overflow-y-auto">
                             {cart.map((line) => (
-                                <li key={line.id} className="flex items-center gap-2 px-4 py-2.5">
+                                <li key={line.key} className="flex items-center gap-2 px-4 py-2.5">
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium text-stone-900">{line.name}</p>
-                                        <LinePrice line={line} onChange={(value) => setPrice(line.id, value)} />
+                                        <LinePrice line={line} onChange={(value) => setPrice(line.key, value)} />
                                     </div>
                                     <div className="flex items-center gap-1">
                                         <button
                                             type="button"
-                                            onClick={() => setQty(line.id, line.quantity - 1)}
+                                            onClick={() => setQty(line.key, line.quantity - 1)}
                                             className="rounded-md p-1.5 hover:bg-stone-100"
                                             aria-label="One less"
                                         >
@@ -243,12 +256,12 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                                             className="w-12 rounded-md border-stone-300 px-1 py-1 text-center text-sm"
                                             inputMode="numeric"
                                             value={line.quantity}
-                                            onChange={(e) => setQty(line.id, Math.min(999, toAmount(e.target.value)))}
+                                            onChange={(e) => setQty(line.key, Math.min(999, toAmount(e.target.value)))}
                                             aria-label={`Quantity of ${line.name}`}
                                         />
                                         <button
                                             type="button"
-                                            onClick={() => setQty(line.id, line.quantity + 1)}
+                                            onClick={() => setQty(line.key, line.quantity + 1)}
                                             className="rounded-md p-1.5 hover:bg-stone-100"
                                             aria-label="One more"
                                         >
@@ -260,6 +273,9 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                             ))}
                             {cart.length === 0 && <li className="px-4 py-10 text-center text-sm text-stone-500">Tap items to add them to the order.</li>}
                         </ul>
+                        <div className="border-t border-stone-100 px-4 py-2">
+                            <ManualItemForm onAdd={addManual} />
+                        </div>
 
                         <div className="space-y-3 border-t border-stone-200 bg-stone-50/60 px-4 py-3 lg:rounded-b-xl">
                             <Field label="Discount" error={errors.discount_value}>
@@ -278,16 +294,16 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                                     <dt>Subtotal</dt>
                                     <dd>{formatLKR(subtotal)}</dd>
                                 </div>
-                                {discountAmount > 0 && (
-                                    <div className="flex justify-between text-stone-600">
-                                        <dt>Discount</dt>
-                                        <dd>− {formatLKR(discountAmount)}</dd>
-                                    </div>
-                                )}
                                 {serviceCharge > 0 && (
                                     <div className="flex justify-between text-stone-600">
                                         <dt>Service charge ({serviceChargeRate}%)</dt>
                                         <dd>{formatLKR(serviceCharge)}</dd>
+                                    </div>
+                                )}
+                                {discountAmount > 0 && (
+                                    <div className="flex justify-between text-stone-600">
+                                        <dt>Discount{discount.type === 'percent' ? ` (${toAmount(discount.value)}%)` : ''}</dt>
+                                        <dd>− {formatLKR(discountAmount)}</dd>
                                     </div>
                                 )}
                                 <div className="flex justify-between border-t border-stone-200 pt-2 text-xl font-bold tabular-nums text-stone-900">
@@ -346,7 +362,21 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                             <X className="h-5 w-5" />
                         </button>
                     </div>
-                    <p className="mt-1 text-2xl font-bold text-forest-800">{formatLKR(total)}</p>
+                    <p className="mt-1 text-2xl font-bold text-forest-800">
+                        {formatLKR(total)} <Usd lkr={total} rate={usdRate} className="ml-1 text-base font-semibold text-stone-500" />
+                    </p>
+                    <label className="mt-2 flex items-center gap-2 text-sm text-stone-600">
+                        LKR per USD
+                        <input
+                            className="input w-24 py-1.5 text-right"
+                            inputMode="decimal"
+                            placeholder="optional"
+                            value={usdRate}
+                            onChange={(e) => setUsdRate(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))}
+                        />
+                        <span className="text-xs text-stone-400">to show the total in dollars</span>
+                    </label>
+                    {errors.usd_rate && <p className="mt-1 text-sm text-red-600">{errors.usd_rate}</p>}
                     <div className="mt-4">
                         <PaymentRows rows={payments} onChange={setPayments} due={total} methods={methods} error={errors.payments} />
                     </div>
@@ -364,7 +394,7 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
             <Modal show={modal === 'room'} onClose={() => !processing && setModal(null)} maxWidth="lg">
                 <div className="p-6">
                     <h2 className="text-lg font-semibold">Charge {formatLKR(total)} to a room</h2>
-                    <p className="mt-1 text-sm text-stone-500">The guest pays it with the room bill at checkout.</p>
+                    <p className="mt-1 text-sm text-stone-500">The guest pays it with the room bill at checkout. No receipt is printed.</p>
                     <ul className="mt-4 max-h-80 space-y-2 overflow-y-auto">
                         {stays.map((s) => (
                             <li key={s.id}>
@@ -412,75 +442,6 @@ export default function Sale({ categories, stays, customers: initialCustomers, m
                 }}
             />
         </AdminLayout>
-    );
-}
-
-const unitPrice = (line) => line.customPrice ?? line.price;
-
-/**
- * A cart line's price. Tap it to set another price for this order only (a special rate, a
- * half portion, on the house); the menu price is unchanged and stays on the bill for the record.
- */
-function LinePrice({ line, onChange }) {
-    const [editing, setEditing] = useState(false);
-    const [draft, setDraft] = useState('');
-    const changed = line.customPrice != null;
-
-    const start = () => {
-        setDraft(String(unitPrice(line)));
-        setEditing(true);
-    };
-    const commit = () => {
-        setEditing(false);
-        if (draft.trim() === '') return;
-        onChange(Math.min(10000000, toAmount(draft)));
-    };
-
-    if (editing) {
-        return (
-            <input
-                className="mt-0.5 w-28 rounded-md border-forest-500 px-2 py-0.5 text-sm tabular-nums focus:border-forest-600 focus:ring-forest-600"
-                inputMode="numeric"
-                autoFocus
-                value={draft}
-                onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ''))}
-                onFocus={(e) => e.target.select()}
-                onBlur={commit}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
-                    if (e.key === 'Escape') setEditing(false);
-                }}
-                aria-label={`Price of ${line.name}`}
-            />
-        );
-    }
-
-    return (
-        <p className="flex items-center gap-1.5 text-xs">
-            <button
-                type="button"
-                onClick={start}
-                className={`inline-flex items-center gap-1 rounded px-1 -mx-1 hover:bg-stone-100 ${changed ? 'font-semibold text-amber-700' : 'text-stone-500'}`}
-                title="Change the price for this order"
-            >
-                {formatLKR(unitPrice(line))}
-                <Pencil className="h-3 w-3" />
-            </button>
-            {changed && (
-                <>
-                    <span className="text-stone-400 line-through">{formatLKR(line.price)}</span>
-                    <button
-                        type="button"
-                        onClick={() => onChange(null)}
-                        className="rounded p-0.5 text-stone-500 hover:bg-stone-100"
-                        aria-label="Back to the menu price"
-                        title="Back to the menu price"
-                    >
-                        <RotateCcw className="h-3 w-3" />
-                    </button>
-                </>
-            )}
-        </p>
     );
 }
 

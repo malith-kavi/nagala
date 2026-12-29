@@ -39,6 +39,8 @@ class HandleInertiaRequests extends Middleware
                 'canUsePos' => (bool) $request->user()?->canUsePos(),
             ],
             'settings' => fn () => Setting::forFrontend(),
+            // Printing on the POS; while it is off, bills are downloaded as PDFs instead.
+            'posPrinting' => (bool) config('pos.printing'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

@@ -9,11 +9,12 @@
 
     <div>Guest: {{ $booking->name }}</div>
     @if ($booking->phone)<div>Tel: {{ $booking->phone }}</div>@endif
-    <div>{{ $booking->cottage?->name }}{{ $booking->package ? ' · '.$booking->package->name : '' }}</div>
+    @php($guests = $stays->sum('guests'))
+    <div>{{ $stays->pluck('cottage')->filter()->join(', ') }}{{ $booking->package ? ' · '.$booking->package->name : '' }}</div>
     <div>
         {{ $booking->check_in->format('d M') }} – {{ $booking->check_out->format('d M Y') }}
         · {{ $booking->nights }} {{ $booking->nights === 1 ? 'night' : 'nights' }}
-        · {{ $booking->guests }} {{ $booking->guests === 1 ? 'guest' : 'guests' }}
+        · {{ $guests }} {{ $guests === 1 ? 'guest' : 'guests' }}
     </div>
     @if ($booking->external_reference)<div>Booking.com {{ $booking->external_reference }}</div>@endif
     <hr class="rule">
@@ -24,25 +25,28 @@
         </thead>
         <tbody>
             @foreach ($folio->items->where('kind', \App\Models\BillItem::KIND_ROOM) as $line)
-                <tr><td class="item">{{ $line->description }}</td><td class="num">{{ $lkr($line->line_total) }}</td></tr>
-            @endforeach
-
-            @foreach ($chargedBills as $charged)
                 <tr>
                     <td class="item">
-                        Restaurant {{ $charged->number }} · {{ $charged->created_at->timezone($tz)->format('d M') }}
-                        @foreach ($charged->items as $item)
-                            <div class="sub indent">{{ $item->quantity }} x {{ $item->description }}</div>
-                        @endforeach
-                        @if ($charged->discount_amount > 0)
-                            <div class="sub indent">Discount -{{ $lkr($charged->discount_amount) }}</div>
-                        @endif
-                        @if ($charged->service_charge_amount > 0)
-                            <div class="sub indent">Service charge {{ $lkr($charged->service_charge_amount) }}</div>
+                        {{ $line->description }}
+                        @if ($line->list_price && $line->list_price > $line->unit_price)
+                            <div class="sub indent">{{ $lkr($line->list_price) }} less discount {{ $lkr($line->list_price - $line->unit_price) }}</div>
                         @endif
                     </td>
-                    <td class="num">{{ $lkr($charged->total) }}</td>
+                    <td class="num">{{ $lkr($line->line_total) }}</td>
                 </tr>
+            @endforeach
+
+            {{-- Meals charged to the room, item by item; their discounts and service charge are in the totals. --}}
+            @foreach ($chargedBills as $charged)
+                @foreach ($charged->items as $item)
+                    <tr>
+                        <td class="item">
+                            {{ $item->description }}
+                            <div class="sub">{{ $item->quantity }} x {{ $lkr($item->unit_price) }} · {{ $charged->created_at->timezone($tz)->format('d M') }}</div>
+                        </td>
+                        <td class="num">{{ $lkr($item->line_total) }}</td>
+                    </tr>
+                @endforeach
             @endforeach
 
             @foreach ($folio->items->where('kind', '!=', \App\Models\BillItem::KIND_ROOM) as $line)
@@ -58,24 +62,24 @@
     </table>
     <hr class="rule">
 
-    <div class="row"><span>Subtotal</span><span>{{ $lkr($folio->subtotal) }}</span></div>
-    @if ($folio->discount_amount > 0)
-        <div class="row">
-            <span>Discount{{ $folio->discount_type === 'percent' ? ' ('.$folio->discount_value.'%)' : '' }}</span>
-            <span>-{{ $lkr($folio->discount_amount) }}</span>
-        </div>
+    <div class="row"><span>Subtotal</span><span>{{ $lkr($summary['subtotal']) }}</span></div>
+    @if ($summary['service_charge_amount'] > 0)
+        <div class="row"><span>Service charge ({{ $summary['service_charge_rate'] }}%, food)</span><span>{{ $lkr($summary['service_charge_amount']) }}</span></div>
     @endif
-    @if ($folio->service_charge_amount > 0)
-        <div class="row"><span>Service charge ({{ $folio->service_charge_rate }}%)</span><span>{{ $lkr($folio->service_charge_amount) }}</span></div>
+    @if ($summary['discount_amount'] > 0)
+        <div class="row"><span>Discount</span><span>-{{ $lkr($summary['discount_amount']) }}</span></div>
     @endif
     <hr class="rule solid">
     <div class="row total"><span>TOTAL LKR</span><span>{{ $lkr($folio->total) }}</span></div>
+    @if ($folio->usd_rate > 0)
+        <div class="row small"><span>USD @ {{ rtrim(rtrim(number_format($folio->usd_rate, 2), '0'), '.') }}</span><span>USD {{ $usd($folio->toUsd($folio->total)) }}</span></div>
+    @endif
 
     @if ($folio->payments->isNotEmpty())
         <hr class="rule">
         @foreach ($folio->payments as $payment)
             <div class="row">
-                <span>{{ $methods[$payment->method] ?? $payment->method }} · {{ $payment->created_at->timezone($tz)->format('d M') }}</span>
+                <span>{{ $payment->is_advance ? 'Advance' : 'Paid' }} · {{ $methods[$payment->method] ?? $payment->method }} · {{ $payment->created_at->timezone($tz)->format('d M') }}</span>
                 <span>-{{ $lkr($payment->amount) }}</span>
             </div>
             @if ($payment->change > 0)

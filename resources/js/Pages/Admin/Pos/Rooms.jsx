@@ -1,6 +1,7 @@
 import SourceBadge from '@/Components/Admin/SourceBadge';
 import { StatCard } from '@/Components/Admin/ui';
 import Modal from '@/Components/Modal';
+import { CheckInModal } from '@/Components/Pos/CheckInModal';
 import WalkInForm from '@/Components/Pos/WalkInForm';
 import { ROOM_STATUS, StatusChip, StatusLegend, UnitDots, roomStatus, stayStatus } from '@/Components/Pos/roomStatus';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -13,9 +14,11 @@ const short = (d) => formatDate(d, { day: 'numeric', month: 'short' });
 const long = (d) => formatDate(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The cottages on one night, picked from a calendar strip: who is in, arriving and leaving, colour-coded by state. */
-export default function Rooms({ cottages, date, today, days, customers }) {
+export default function Rooms({ cottages, date, today, days, customers, methods }) {
     // { cottage_id?, check_in } for the walk-in form, or null when it is closed.
     const [walkIn, setWalkIn] = useState(null);
+    // The stay being checked in, for the check-in box.
+    const [checkingIn, setCheckingIn] = useState(null);
     const isToday = date === today;
     const isPast = date < today;
 
@@ -40,7 +43,7 @@ export default function Rooms({ cottages, date, today, days, customers }) {
     );
 
     const openWalkIn = (cottageId) => setWalkIn({ cottage_id: cottageId, check_in: isPast ? today : date });
-    const checkIn = (b) => window.confirm(`Check in ${b.name}?`) && router.post(route('admin.pos.stays.check-in', b.id));
+    const checkIn = (b) => setCheckingIn({ id: b.id, name: b.name, ...b.checkin });
 
     return (
         <AdminLayout
@@ -144,12 +147,13 @@ export default function Rooms({ cottages, date, today, days, customers }) {
 
             <Modal show={!!walkIn} onClose={() => setWalkIn(null)} maxWidth="2xl">
                 {walkIn && (
-                    <div className="p-6">
+                    <div className="p-4 sm:p-6">
                         <WalkInForm
                             key={`${walkIn.cottage_id}-${walkIn.check_in}`}
                             cottages={cottages}
                             today={today}
                             customers={customers}
+                            methods={methods}
                             freeLabel={walkIn.check_in === today ? 'free tonight' : `free on ${short(walkIn.check_in)}`}
                             initial={{ cottage_id: walkIn.cottage_id, check_in: walkIn.check_in, check_out: addDays(walkIn.check_in, 1) }}
                             onDone={() => setWalkIn(null)}
@@ -158,6 +162,8 @@ export default function Rooms({ cottages, date, today, days, customers }) {
                     </div>
                 )}
             </Modal>
+
+            <CheckInModal stay={checkingIn} methods={methods} onClose={() => setCheckingIn(null)} />
         </AdminLayout>
     );
 }
@@ -268,6 +274,14 @@ function Stay({ b, date, today, leaving = false, children }) {
                     <p className="flex items-center gap-2 text-sm font-medium text-stone-900">
                         <span className="truncate">{b.name}</span>
                         {b.source === 'booking_com' && <SourceBadge source={b.source} />}
+                        {b.group_size > 1 && (
+                            <span
+                                className="rounded bg-forest-100 px-1.5 text-[10px] font-semibold uppercase text-forest-800"
+                                title="Booked together with other cottages, on one room bill"
+                            >
+                                group · {b.group_size}
+                            </span>
+                        )}
                         {b.status === 'pending' && <span className="text-[10px] font-semibold uppercase text-amber-700">pending</span>}
                     </p>
                     <p className={`text-xs ${overdueIn || (overdueOut && !leaving) ? 'font-medium text-amber-700' : 'text-stone-500'}`}>

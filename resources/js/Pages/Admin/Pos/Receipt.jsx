@@ -1,15 +1,18 @@
+import PdfButton from '@/Components/Pos/PdfButton';
 import { autoPrintEnabled, PRINT_FAILED, printFrame, setAutoPrintEnabled, usePrintRequest } from '@/Components/Pos/thermalPrint';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatLKR } from '@/lib/format';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { Loader2, Plus, Printer } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 /**
  * After a sale: the 80 mm slip exactly as it prints, sent to the thermal printer as soon as it
  * loads (unless this till has automatic printing off), and again with Print for a copy.
+ * While printing is off for the POS, the bill is downloaded as a PDF instead.
  */
 export default function Receipt({ bill }) {
+    const { posPrinting } = usePage().props;
     const frame = useRef(null);
     // Auto-print waits for both the sale's print request and the slip to finish loading.
     const wanted = useRef(false);
@@ -29,7 +32,7 @@ export default function Receipt({ bill }) {
     const autoPrint = () => {
         if (!wanted.current || !loaded.current) return;
         wanted.current = false;
-        if (autoPrintEnabled()) print();
+        if (posPrinting && autoPrintEnabled()) print();
     };
 
     usePrintRequest(() => {
@@ -55,9 +58,13 @@ export default function Receipt({ bill }) {
                     <Link href={route('admin.pos.sale')} className="btn border border-stone-300 bg-white px-4 py-2 text-stone-700 hover:bg-stone-50">
                         <Plus className="h-4 w-4" /> New sale
                     </Link>
-                    <button type="button" onClick={print} disabled={busy} className="btn-primary px-4 py-2">
-                        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Print
-                    </button>
+                    {posPrinting ? (
+                        <button type="button" onClick={print} disabled={busy} className="btn-primary px-4 py-2">
+                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} Print
+                        </button>
+                    ) : (
+                        <PdfButton href={route('admin.pos.bills.pdf', bill.id)} />
+                    )}
                 </>
             }
         >
@@ -73,6 +80,7 @@ export default function Receipt({ bill }) {
                     className="block w-[80mm] max-w-full bg-white shadow-sm ring-1 ring-stone-200"
                 />
 
+                {posPrinting && (
                 <label className="flex items-center gap-2 text-sm text-stone-600">
                     <input
                         type="checkbox"
@@ -85,6 +93,7 @@ export default function Receipt({ bill }) {
                     />
                     Print automatically after each sale and checkout on this till
                 </label>
+                )}
             </div>
         </AdminLayout>
     );

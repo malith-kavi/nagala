@@ -2,18 +2,23 @@
 
 namespace App\Http\Controllers\Admin\Pos;
 
+use App\Http\Controllers\Admin\Pos\Concerns\ValidatesPos;
 use App\Http\Controllers\Controller;
 use App\Models\Bill;
 use App\Models\Payment;
 use App\Services\BillingService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class BillController extends Controller
 {
+    use ValidatesPos;
+
     public function index(Request $request): Response
     {
         $filters = $request->only('type', 'status', 'from', 'to', 'search');
@@ -73,6 +78,30 @@ class BillController extends Controller
             'bill' => $this->loadBill($bill),
             'methods' => Payment::METHODS,
         ]);
+    }
+
+    /** The bill as an A4 PDF, downloaded. A room bill downloads its whole invoice. */
+    public function pdf(Bill $bill): HttpResponse|RedirectResponse
+    {
+        if ($bill->type === Bill::TYPE_ROOM && $bill->booking_id) {
+            return redirect()->route('admin.pos.folio.pdf', $bill->booking_id);
+        }
+
+        return Pdf::loadView('pos.pdf.bill', ['bill' => $this->loadBill($bill), 'methods' => Payment::METHODS])
+            ->setPaper('a4')
+            // Only the characters used go into the file, which keeps it small to download.
+            ->setOption('isFontSubsettingEnabled', true)
+            ->download($bill->number.'.pdf');
+    }
+
+    /** The LKR to USD rate, so the bill also shows its total in dollars. */
+    public function usdRate(Request $request, Bill $bill, BillingService $billing): RedirectResponse
+    {
+        $data = $request->validate($this->usdRateRules());
+
+        $billing->setUsdRate($bill, isset($data['usd_rate']) ? (float) $data['usd_rate'] : null);
+
+        return back()->with('success', isset($data['usd_rate']) && $data['usd_rate'] > 0 ? 'Dollar rate saved.' : 'Dollar rate removed.');
     }
 
     public function void(Request $request, Bill $bill, BillingService $billing): RedirectResponse

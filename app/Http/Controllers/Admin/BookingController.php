@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\BookingStatusChanged;
 use App\Models\Booking;
+use App\Models\Payment;
 use App\Services\AvailabilityService;
+use App\Services\BillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -44,15 +46,26 @@ class BookingController extends Controller
 
     public function show(Booking $booking): Response
     {
+        $group = $booking->groupBookings()->load('cottage:id,name');
+        $folio = $booking->billingFolio();
+
         return Inertia::render('Admin/Bookings/Show', [
             'booking' => $booking->load('cottage', 'package'),
             'statuses' => Booking::STATUSES,
-            'hasFolio' => $booking->folio()->exists(),
+            'hasFolio' => (bool) $folio,
             'canCheckIn' => $booking->status === Booking::STATUS_CONFIRMED && ! $booking->check_in->isAfter(today()),
+            // The other cottages booked with this one, if any.
+            'group' => $group->count() > 1
+                ? $group->map(fn (Booking $b) => ['id' => $b->id, 'reference' => $b->reference, 'cottage' => $b->cottage?->name, 'guests' => $b->guests, 'total_price' => $b->total_price])->values()
+                : [],
+            'groupTotal' => (int) $group->sum('total_price'),
+            'advancePaid' => (int) ($folio?->paid_amount ?? 0),
+            'methods' => Payment::METHODS,
         ]);
     }
 
-    public function updateStatus(Request $request, Booking $booking, AvailabilityService $availability): RedirectResponse
+    /** Changes the whole group when the booking was made together with others. */
+    public function updateStatus(Request $request, Booking $booking, AvailabilityService $availability, BillingService $billing): RedirectResponse
     {
         $data = $request->validate([
             'status' => ['required', Rule::in(Booking::MANUAL_STATUSES)],
@@ -68,13 +81,27 @@ class BookingController extends Controller
             return back()->with('error', 'This guest has checked in, so the booking can no longer be changed here. Use the room bill in the POS.');
         }
 
+        $group = $booking->groupBookings()->load('cottage');
+        $restoring = $booking->status === Booking::STATUS_CANCELLED;
+
         // Re-activating a cancelled booking must not overbook the cottage.
-        if ($booking->status === Booking::STATUS_CANCELLED
-            && ! $availability->isAvailable($booking->cottage, $booking->check_in->toDateString(), $booking->check_out->toDateString(), $booking->id)) {
-            return back()->with('error', 'Cannot restore this booking: the cottage is fully booked for those dates.');
+        if ($restoring) {
+            foreach ($group as $member) {
+                if (! $availability->isAvailable($member->cottage, $member->check_in->toDateString(), $member->check_out->toDateString(), $member->id)) {
+                    return back()->with('error', "Cannot restore this booking: the {$member->cottage->name} is fully booked for those dates.");
+                }
+            }
         }
 
-        $booking->update(['status' => $data['status']]);
+        Booking::whereIn('id', $group->modelKeys())->update(['status' => $data['status']]);
+        $booking->refresh();
+
+        // An advance is kept when the booking is cancelled, and is an advance again if it is restored.
+        if ($data['status'] === Booking::STATUS_CANCELLED) {
+            $billing->keepAdvanceOnCancel($booking);
+        } elseif ($restoring) {
+            $billing->restoreAdvance($booking);
+        }
 
         if ($request->boolean('notify', true) && $booking->email) {
             Mail::to($booking->email)->queue(new BookingStatusChanged($booking));

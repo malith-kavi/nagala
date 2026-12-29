@@ -13,7 +13,7 @@ const short = (d) => formatDate(d, { weekday: 'short', day: 'numeric', month: 's
  * The New sale page's Booking tab: pick dates, see which cottages are available, reserved or booked,
  * and what they cost at the chosen rate (local or Booking.com), then tap a cottage's card to book it.
  */
-export default function RoomBooking({ cottages: tonight, today, customers }) {
+export default function RoomBooking({ cottages: tonight, today, customers, methods }) {
     const [dates, setDates] = useState({ check_in: today, check_out: addDays(today, 1) });
     const [source, setSource] = useState('local');
     const [cottages, setCottages] = useState(tonight);
@@ -170,12 +170,13 @@ export default function RoomBooking({ cottages: tonight, today, customers }) {
 
             <Modal show={!!picked} onClose={() => setPicked(null)} maxWidth="2xl">
                 {picked && (
-                    <div className="p-6">
+                    <div className="p-4 sm:p-6">
                         <WalkInForm
                             key={`${picked.id}-${source}-${dates.check_in}-${dates.check_out}`}
                             cottages={cottages}
                             today={today}
                             customers={customers}
+                            methods={methods}
                             freeLabel="free for these dates"
                             initial={{ cottage_id: picked.id, ...dates, source }}
                             onDone={() => {

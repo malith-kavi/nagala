@@ -1,26 +1,11 @@
 import Pagination from '@/Components/Admin/Pagination';
+import { Avatar, InHouse } from '@/Components/Pos/CustomerBadges';
 import CustomerFormModal from '@/Components/Pos/CustomerFormModal';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
 import { Link, router } from '@inertiajs/react';
 import { BedDouble, ChevronRight, IdCard, Mail, Phone, Plus, Receipt, Search, Users } from 'lucide-react';
 import { useState } from 'react';
-
-export const initials = (name) =>
-    String(name || '?')
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((w) => w[0].toUpperCase())
-        .join('');
-
-export function Avatar({ name, size = 'h-10 w-10 text-sm' }) {
-    return (
-        <span className={`flex shrink-0 items-center justify-center rounded-full bg-forest-100 font-semibold text-forest-800 ${size}`} aria-hidden="true">
-            {initials(name)}
-        </span>
-    );
-}
 
 export default function CustomersIndex({ customers, filters, totals }) {
     const [search, setSearch] = useState(filters.search ?? '');
@@ -160,8 +145,4 @@ export default function CustomersIndex({ customers, filters, totals }) {
             <CustomerFormModal show={adding} onClose={() => setAdding(false)} />
         </AdminLayout>
     );
-}
-
-export function InHouse() {
-    return <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-700">In house</span>;
 }

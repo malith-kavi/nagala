@@ -13,13 +13,13 @@ class Payment extends Model
         'bank_transfer' => 'Bank transfer',
     ];
 
-    protected $fillable = ['method', 'amount', 'tendered', 'reference', 'user_id'];
+    protected $fillable = ['method', 'amount', 'tendered', 'reference', 'is_advance', 'user_id'];
 
     protected $appends = ['change'];
 
     protected function casts(): array
     {
-        return ['amount' => 'integer', 'tendered' => 'integer'];
+        return ['amount' => 'integer', 'tendered' => 'integer', 'is_advance' => 'boolean'];
     }
 
     public function getChangeAttribute(): int

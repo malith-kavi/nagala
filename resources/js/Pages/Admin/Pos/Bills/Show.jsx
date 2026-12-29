@@ -1,5 +1,7 @@
 import StatusBadge from '@/Components/Admin/StatusBadge';
+import PdfButton from '@/Components/Pos/PdfButton';
 import PrintButton from '@/Components/Pos/PrintButton';
+import UsdRate, { Usd } from '@/Components/Pos/UsdRate';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatLKR } from '@/lib/format';
 import { Link, useForm, usePage } from '@inertiajs/react';
@@ -30,6 +32,7 @@ export default function BillShow({ bill, methods }) {
                         <Eye className="h-4 w-4" /> Receipt
                     </Link>
                     <PrintButton href={route('admin.pos.bills.print', bill.id)} />
+                    <PdfButton href={route('admin.pos.bills.pdf', bill.id)} />
                 </>
             }
         >
@@ -58,10 +61,10 @@ export default function BillShow({ bill, methods }) {
                                             <span className="ml-2 text-xs text-amber-700">price changed · menu {formatLKR(l.list_price)}</span>
                                         )}
                                     </td>
-                                    <td className="px-5 py-2.5 text-right text-stone-500">
+                                    <td className="whitespace-nowrap px-2 py-2.5 text-right text-stone-500 sm:px-5">
                                         {l.quantity} × {formatLKR(l.unit_price)}
                                     </td>
-                                    <td className="px-5 py-2.5 text-right font-medium">{formatLKR(l.line_total)}</td>
+                                    <td className="whitespace-nowrap px-5 py-2.5 text-right font-medium">{formatLKR(l.line_total)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -71,23 +74,29 @@ export default function BillShow({ bill, methods }) {
                             <dt>Subtotal</dt>
                             <dd>{formatLKR(bill.subtotal)}</dd>
                         </div>
-                        {bill.discount_amount > 0 && (
-                            <div className="flex justify-between text-stone-600">
-                                <dt>Discount{bill.discount_type === 'percent' ? ` (${bill.discount_value}%)` : ''}</dt>
-                                <dd>− {formatLKR(bill.discount_amount)}</dd>
-                            </div>
-                        )}
                         {bill.service_charge_amount > 0 && (
                             <div className="flex justify-between text-stone-600">
                                 <dt>Service charge ({bill.service_charge_rate}%)</dt>
                                 <dd>{formatLKR(bill.service_charge_amount)}</dd>
                             </div>
                         )}
+                        {bill.discount_amount > 0 && (
+                            <div className="flex justify-between text-stone-600">
+                                <dt>Discount{bill.discount_type === 'percent' ? ` (${bill.discount_value}%)` : ''}</dt>
+                                <dd>− {formatLKR(bill.discount_amount)}</dd>
+                            </div>
+                        )}
                         <div className="flex justify-between border-t border-stone-200 pt-1 text-base font-bold">
                             <dt>Total</dt>
-                            <dd>{formatLKR(bill.total)}</dd>
+                            <dd className="text-right">
+                                {formatLKR(bill.total)}
+                                <Usd lkr={bill.total} rate={bill.usd_rate} className="block text-xs font-medium text-stone-500" />
+                            </dd>
                         </div>
                     </dl>
+                    <div className="border-t border-stone-100 px-5 py-3">
+                        <UsdRate billId={bill.id} rate={bill.usd_rate} editable={bill.status !== 'void'} only={['bill', 'flash', 'errors']} />
+                    </div>
                     {bill.notes && <p className="border-t border-stone-100 px-5 py-3 text-sm text-stone-600">Note: {bill.notes}</p>}
                 </section>
 

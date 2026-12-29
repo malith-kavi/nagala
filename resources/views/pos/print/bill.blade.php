@@ -32,17 +32,20 @@
     <hr class="rule">
 
     <div class="row"><span>Subtotal</span><span>{{ $lkr($bill->subtotal) }}</span></div>
+    @if ($bill->service_charge_amount > 0)
+        <div class="row"><span>Service charge ({{ $bill->service_charge_rate }}%)</span><span>{{ $lkr($bill->service_charge_amount) }}</span></div>
+    @endif
     @if ($bill->discount_amount > 0)
         <div class="row">
             <span>Discount{{ $bill->discount_type === 'percent' ? ' ('.$bill->discount_value.'%)' : '' }}</span>
             <span>-{{ $lkr($bill->discount_amount) }}</span>
         </div>
     @endif
-    @if ($bill->service_charge_amount > 0)
-        <div class="row"><span>Service charge ({{ $bill->service_charge_rate }}%)</span><span>{{ $lkr($bill->service_charge_amount) }}</span></div>
-    @endif
     <hr class="rule solid">
     <div class="row total"><span>TOTAL LKR</span><span>{{ $lkr($bill->total) }}</span></div>
+    @if ($bill->usd_rate > 0)
+        <div class="row small"><span>USD @ {{ rtrim(rtrim(number_format($bill->usd_rate, 2), '0'), '.') }}</span><span>USD {{ $usd($bill->toUsd($bill->total)) }}</span></div>
+    @endif
 
     @if ($bill->payments->isNotEmpty())
         <hr class="rule">

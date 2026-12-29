@@ -101,19 +101,28 @@ Route::middleware(['auth', 'pos'])->prefix('admin/pos')->name('admin.pos.')->gro
     Route::get('bills/{bill}', [Pos\BillController::class, 'show'])->name('bills.show');
     Route::get('bills/{bill}/receipt', [Pos\BillController::class, 'receipt'])->name('bills.receipt');
     Route::get('bills/{bill}/print', [Pos\BillController::class, 'print'])->name('bills.print');
+    Route::get('bills/{bill}/pdf', [Pos\BillController::class, 'pdf'])->name('bills.pdf');
+    Route::patch('bills/{bill}/usd-rate', [Pos\BillController::class, 'usdRate'])->name('bills.usd-rate');
 
     Route::get('rooms', [Pos\RoomController::class, 'index'])->name('rooms.index');
     Route::get('rooms/availability', [Pos\RoomController::class, 'availability'])->name('rooms.availability');
     Route::post('rooms/walk-in', [Pos\RoomController::class, 'walkIn'])->name('rooms.walk-in');
     Route::post('stays/{booking}/check-in', [Pos\RoomController::class, 'checkIn'])->name('stays.check-in');
+    Route::post('stays/{booking}/advance', [Pos\RoomController::class, 'advance'])->name('stays.advance');
     Route::post('stays/{booking}/check-out', [Pos\RoomController::class, 'checkOut'])->name('stays.check-out');
 
     Route::get('stays/{booking}/folio', [Pos\FolioController::class, 'show'])->name('folio.show');
     Route::get('stays/{booking}/invoice', [Pos\FolioController::class, 'invoice'])->name('folio.invoice');
     Route::get('stays/{booking}/folio/print', [Pos\FolioController::class, 'print'])->name('folio.print');
+    Route::get('stays/{booking}/folio/pdf', [Pos\FolioController::class, 'pdf'])->name('folio.pdf');
     Route::post('stays/{booking}/folio/items', [Pos\FolioController::class, 'addItems'])->name('folio.items.store');
+    Route::patch('stays/{booking}/folio/items/{line}', [Pos\FolioController::class, 'updateItem'])->name('folio.items.update');
     Route::delete('stays/{booking}/folio/items/{line}', [Pos\FolioController::class, 'removeItem'])->name('folio.items.destroy');
+    Route::patch('stays/{booking}/folio/meal-lines/{line}', [Pos\FolioController::class, 'updateMeal'])->name('folio.meals.update');
+    Route::delete('stays/{booking}/folio/meal-lines/{line}', [Pos\FolioController::class, 'removeMeal'])->name('folio.meals.destroy');
     Route::post('stays/{booking}/folio/payments', [Pos\FolioController::class, 'addPayments'])->name('folio.payments.store');
+    Route::patch('stays/{booking}/folio/payments/{payment}', [Pos\FolioController::class, 'updatePayment'])->name('folio.payments.update');
+    Route::delete('stays/{booking}/folio/payments/{payment}', [Pos\FolioController::class, 'removePayment'])->name('folio.payments.destroy');
     Route::patch('stays/{booking}/folio/discount', [Pos\FolioController::class, 'discount'])->name('folio.discount');
 
     // Customers are added and edited in a pop-up form on the list and detail pages.

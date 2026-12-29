@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 class Booking extends Model
@@ -45,6 +46,7 @@ class Booking extends Model
     protected $fillable = [
         'reference', 'cottage_id', 'package_id', 'check_in', 'check_out', 'guests',
         'name', 'email', 'phone', 'notes', 'total_price', 'rate_per_night', 'status', 'source', 'external_reference',
+        'group_id', 'discount_type', 'discount_value', 'discount_amount', 'usd_rate',
     ];
 
     protected $attributes = ['source' => self::SOURCE_LOCAL];
@@ -59,6 +61,10 @@ class Booking extends Model
             'guests' => 'integer',
             'total_price' => 'integer',
             'rate_per_night' => 'integer',
+            'group_id' => 'integer',
+            'discount_value' => 'integer',
+            'discount_amount' => 'integer',
+            'usd_rate' => 'float',
         ];
     }
 
@@ -114,6 +120,51 @@ class Booking extends Model
     public function folio(): HasOne
     {
         return $this->hasOne(Bill::class)->where('type', Bill::TYPE_ROOM)->where('status', '!=', Bill::STATUS_VOID);
+    }
+
+    /**
+     * The booking that holds the room bill: the group's lead (its first booking) for a group, or
+     * this booking on its own.
+     */
+    public function folioBooking(): Booking
+    {
+        if (! $this->group_id || $this->group_id === $this->id) {
+            return $this;
+        }
+
+        return static::find($this->group_id) ?? $this;
+    }
+
+    /**
+     * Ids of every booking sharing this booking's room bill.
+     *
+     * @return list<int>
+     */
+    public function groupIds(): array
+    {
+        return $this->group_id
+            ? static::where('group_id', $this->group_id)->orderBy('id')->pluck('id')->all()
+            : [$this->id];
+    }
+
+    /** Every booking sharing this booking's room bill, oldest first. */
+    public function groupBookings(): Collection
+    {
+        return $this->group_id
+            ? static::where('group_id', $this->group_id)->orderBy('id')->get()
+            : new Collection([$this]);
+    }
+
+    /** The room bill this stay's charges go on: the group's, for a booking made with others. */
+    public function billingFolio(): ?Bill
+    {
+        return $this->folioBooking()->folio;
+    }
+
+    /** The room price before the discount given when booking. */
+    public function grossPrice(): int
+    {
+        return (int) $this->total_price + (int) $this->discount_amount;
     }
 
     /** Check-in time for this stay: the package's own, or the site-wide one. */

@@ -38,7 +38,8 @@ class ReportController extends Controller
         // A folio's subtotal includes the restaurant bills charged to it; count those once, as restaurant sales.
         $restaurant = $byType->get(Bill::TYPE_RESTAURANT);
         $room = $byType->get(Bill::TYPE_ROOM);
-        $folioLines = BillItem::whereHas('bill', fn ($q) => $q->notVoid()->where('type', Bill::TYPE_ROOM)->whereBetween('created_at', $range));
+        // By when each line was added: a room bill opened early for an advance gets its room charge at check-in.
+        $folioLines = BillItem::whereHas('bill', fn ($q) => $q->notVoid()->where('type', Bill::TYPE_ROOM))->whereBetween('created_at', $range);
         $roomCharges = (int) (clone $folioLines)->where('kind', BillItem::KIND_ROOM)->sum('line_total');
         $folioExtras = (int) (clone $folioLines)->where('kind', BillItem::KIND_ITEM)->sum('line_total');
 

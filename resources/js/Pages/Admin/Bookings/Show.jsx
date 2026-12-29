@@ -1,14 +1,18 @@
 import DeleteButton from '@/Components/Admin/DeleteButton';
 import SourceBadge from '@/Components/Admin/SourceBadge';
 import StatusBadge from '@/Components/Admin/StatusBadge';
+import { AdvanceModal, CheckInModal } from '@/Components/Pos/CheckInModal';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR, whatsappLink } from '@/lib/format';
 import { Link, router } from '@inertiajs/react';
-import { ArrowLeft, Check, LogIn, Mail, Phone, Receipt, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Banknote, BedDouble, Check, LogIn, Mail, Phone, Receipt, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 
-export default function BookingShow({ booking, hasFolio, canCheckIn }) {
+export default function BookingShow({ booking, hasFolio, canCheckIn, group = [], groupTotal, advancePaid = 0, methods }) {
     const [notify, setNotify] = useState(true);
+    const [modal, setModal] = useState(null); // 'checkin' | 'advance'
+    const stay = { id: booking.id, name: booking.name };
+    const advanceDue = Math.max(0, groupTotal - advancePaid);
     const setStatus = (status) => router.patch(route('admin.bookings.status', booking.id), { status, notify }, { preserveScroll: true });
 
     const rows = [
@@ -21,7 +25,20 @@ export default function BookingShow({ booking, hasFolio, canCheckIn }) {
         ['Source', <SourceBadge key="source" source={booking.source} />],
         ...(booking.external_reference ? [['Booking.com ref', <span key="ref" className="font-mono">{booking.external_reference}</span>]] : []),
         ...(booking.rate_per_night ? [['Rate / night', formatLKR(booking.rate_per_night)]] : []),
+        ...(booking.discount_amount > 0
+            ? [
+                  ['Full price', formatLKR(booking.total_price + booking.discount_amount)],
+                  [
+                      `Discount${booking.discount_type === 'percent' ? ` (${booking.discount_value}%)` : ''}`,
+                      <span key="discount" className="text-amber-700">
+                          − {formatLKR(booking.discount_amount)}
+                      </span>,
+                  ],
+              ]
+            : []),
         [booking.source === 'booking_com' ? 'Total' : 'Total (pay on arrival)', formatLKR(booking.total_price)],
+        ...(group.length > 1 ? [['Total for all cottages', formatLKR(groupTotal)]] : []),
+        ...(advancePaid > 0 ? [['Advance paid', formatLKR(advancePaid)]] : []),
         ['Requested on', formatDate(booking.created_at)],
     ];
 
@@ -45,6 +62,32 @@ export default function BookingShow({ booking, hasFolio, canCheckIn }) {
                             </div>
                         ))}
                     </dl>
+                    {group.length > 1 && (
+                        <div className="mt-4 rounded-lg border border-forest-200 bg-forest-50/50 p-4 text-sm">
+                            <p className="font-medium text-stone-900">Booked together: {group.length} cottages on one room bill</p>
+                            <ul className="mt-2 space-y-1">
+                                {group.map((g) => (
+                                    <li key={g.id} className="flex items-center justify-between gap-3">
+                                        <span className="flex items-center gap-1.5">
+                                            <BedDouble className="h-3.5 w-3.5 text-forest-700" />
+                                            {g.id === booking.id ? (
+                                                <span className="font-medium">{g.cottage}</span>
+                                            ) : (
+                                                <Link href={route('admin.bookings.show', g.id)} className="text-forest-700 hover:underline">
+                                                    {g.cottage}
+                                                </Link>
+                                            )}
+                                            <span className="text-xs text-stone-500">
+                                                · {g.guests} {g.guests === 1 ? 'guest' : 'guests'} · {g.reference}
+                                            </span>
+                                        </span>
+                                        <span>{formatLKR(g.total_price)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <p className="mt-2 text-xs text-stone-500">Check-in, check-out and status changes apply to all of them.</p>
+                        </div>
+                    )}
                     {booking.notes && (
                         <div className="mt-4 rounded-lg bg-cream-100 p-4 text-sm">
                             <p className="font-medium text-stone-900">Guest notes</p>
@@ -88,11 +131,16 @@ export default function BookingShow({ booking, hasFolio, canCheckIn }) {
                     <section className="space-y-3 admin-panel p-6">
                         <h3 className="font-semibold text-stone-900">Actions</h3>
                         {canCheckIn && (
-                            <button
-                                onClick={() => window.confirm(`Check in ${booking.name}?`) && router.post(route('admin.pos.stays.check-in', booking.id))}
-                                className="btn w-full bg-forest-700 text-white hover:bg-forest-800"
-                            >
+                            <button onClick={() => setModal('checkin')} className="btn w-full bg-forest-700 text-white hover:bg-forest-800">
                                 <LogIn className="h-4 w-4" /> Check in
+                            </button>
+                        )}
+                        {['pending', 'confirmed'].includes(booking.status) && advanceDue > 0 && (
+                            <button
+                                onClick={() => setModal('advance')}
+                                className="btn w-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                            >
+                                <Banknote className="h-4 w-4" /> Record advance
                             </button>
                         )}
                         {hasFolio && (
@@ -113,7 +161,12 @@ export default function BookingShow({ booking, hasFolio, canCheckIn }) {
                                 )}
                                 {booking.status !== 'cancelled' && (
                                     <button
-                                        onClick={() => window.confirm('Cancel this booking?') && setStatus('cancelled')}
+                                        onClick={() =>
+                                            window.confirm(
+                                                (group.length > 1 ? `Cancel all ${group.length} cottages of this booking?` : 'Cancel this booking?') +
+                                                    (advancePaid > 0 ? `\n\nThe advance of ${formatLKR(advancePaid)} is kept (not refunded).` : ''),
+                                            ) && setStatus('cancelled')
+                                        }
                                         className="btn w-full border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
                                     >
                                         <X className="h-4 w-4" /> Cancel booking
@@ -142,6 +195,17 @@ export default function BookingShow({ booking, hasFolio, canCheckIn }) {
                     </section>
                 </div>
             </div>
+
+            <CheckInModal
+                stay={
+                    modal === 'checkin'
+                        ? { ...stay, cottages: group.length > 1 ? group.map((g) => g.cottage) : [booking.cottage?.name], total: groupTotal, paid: advancePaid }
+                        : null
+                }
+                methods={methods}
+                onClose={() => setModal(null)}
+            />
+            <AdvanceModal stay={modal === 'advance' ? stay : null} due={advanceDue} methods={methods} onClose={() => setModal(null)} />
         </AdminLayout>
     );
 }

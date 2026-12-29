@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { Loader2, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { PRINT_FAILED, printThermal } from './thermalPrint';
@@ -6,9 +7,13 @@ import { PRINT_FAILED, printThermal } from './thermalPrint';
  * Sends a bill's 80 mm slip to the thermal printer without leaving the page.
  * `href` is a slip route: admin.pos.bills.print or admin.pos.folio.print.
  * With `iconOnly` it is a small icon for a table row.
+ * Shows nothing while printing is turned off (POS_PRINTING): bills are downloaded as PDFs instead.
  */
 export default function PrintButton({ href, label = 'Print', iconOnly = false, className }) {
+    const { posPrinting } = usePage().props;
     const [busy, setBusy] = useState(false);
+
+    if (!posPrinting) return null;
 
     const print = async (e) => {
         e.preventDefault();

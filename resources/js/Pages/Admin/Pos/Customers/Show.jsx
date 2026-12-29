@@ -3,7 +3,9 @@ import Pagination from '@/Components/Admin/Pagination';
 import SourceBadge from '@/Components/Admin/SourceBadge';
 import StatusBadge from '@/Components/Admin/StatusBadge';
 import { StatCard } from '@/Components/Admin/ui';
+import { Avatar, InHouse } from '@/Components/Pos/CustomerBadges';
 import CustomerFormModal from '@/Components/Pos/CustomerFormModal';
+import PdfButton from '@/Components/Pos/PdfButton';
 import PrintButton from '@/Components/Pos/PrintButton';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDate, formatLKR } from '@/lib/format';
@@ -11,7 +13,6 @@ import { Link } from '@inertiajs/react';
 import { ArrowLeft, BedDouble, CalendarClock, CalendarDays, IdCard, Mail, Moon, Pencil, Phone, Receipt, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { billDate } from '../Bills/Index';
-import { Avatar, InHouse } from './Index';
 
 const short = (d) => formatDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -169,7 +170,10 @@ export default function CustomerShow({ customer, bookings, bills, stats }) {
                                             <StatusBadge status={b.status} />
                                         </td>
                                         <td className="px-2 py-2 text-right">
-                                            <PrintButton iconOnly href={route('admin.pos.bills.print', b.id)} label={`Print ${b.number}`} />
+                                            <span className="inline-flex">
+                                                <PrintButton iconOnly href={route('admin.pos.bills.print', b.id)} label={`Print ${b.number}`} />
+                                                <PdfButton iconOnly href={route('admin.pos.bills.pdf', b.id)} label={`PDF of ${b.number}`} />
+                                            </span>
                                         </td>
                                     </tr>
                                 ))}

@@ -35,10 +35,9 @@ class CheckInOutTest extends TestCase
     private function walkIn(array $overrides = []): \Illuminate\Testing\TestResponse
     {
         return $this->actingAs($this->cashier)->post(route('admin.pos.rooms.walk-in'), [
-            'cottage_id' => $this->cottage->id,
+            'rooms' => [['cottage_id' => $this->cottage->id, 'guests' => 2]],
             'check_in' => today()->toDateString(),
             'check_out' => today()->addDays(2)->toDateString(),
-            'guests' => 2,
             'name' => 'Walk In',
             'phone' => '0771234567',
             'check_in_now' => true,
@@ -94,11 +93,12 @@ class CheckInOutTest extends TestCase
         $this->post(route('admin.pos.stays.check-out', $booking))->assertSessionHasErrors('booking');
         $this->assertSame(Booking::STATUS_CHECKED_IN, $booking->fresh()->status);
 
-        // The 80 mm room bill lists the charged restaurant bill and what is still owed.
+        // The 80 mm room bill lists the charged restaurant bill's items by name (not its number) and what is still owed.
         $this->get(route('admin.pos.folio.print', $booking))
             ->assertOk()
             ->assertSee('ROOM BILL')
-            ->assertSee(Bill::where('type', 'restaurant')->first()->number)
+            ->assertSee($this->laundry->name)
+            ->assertDontSee(Bill::where('type', 'restaurant')->first()->number)
             ->assertSee('BALANCE DUE')
             ->assertSee('14,000');
 

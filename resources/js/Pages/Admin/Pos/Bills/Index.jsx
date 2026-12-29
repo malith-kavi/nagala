@@ -1,5 +1,6 @@
 import Pagination from '@/Components/Admin/Pagination';
 import StatusBadge from '@/Components/Admin/StatusBadge';
+import PdfButton from '@/Components/Pos/PdfButton';
 import PrintButton from '@/Components/Pos/PrintButton';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { formatLKR } from '@/lib/format';
@@ -68,7 +69,7 @@ export default function BillsIndex({ bills, filters, statuses }) {
                             <th className="px-4 py-3 text-right">Total</th>
                             <th className="px-4 py-3">Status</th>
                             <th className="w-12 px-2 py-3">
-                                <span className="sr-only">Print</span>
+                                <span className="sr-only">Print / PDF</span>
                             </th>
                         </tr>
                     </thead>
@@ -100,7 +101,10 @@ export default function BillsIndex({ bills, filters, statuses }) {
                                     <StatusBadge status={b.status} />
                                 </td>
                                 <td className="px-2 py-2 text-right">
-                                    <PrintButton iconOnly href={route('admin.pos.bills.print', b.id)} label={`Print ${b.number}`} />
+                                    <span className="inline-flex">
+                                        <PrintButton iconOnly href={route('admin.pos.bills.print', b.id)} label={`Print ${b.number}`} />
+                                        <PdfButton iconOnly href={route('admin.pos.bills.pdf', b.id)} label={`PDF of ${b.number}`} />
+                                    </span>
                                 </td>
                             </tr>
                         ))}

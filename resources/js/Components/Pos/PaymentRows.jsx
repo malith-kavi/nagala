@@ -20,8 +20,8 @@ export default function PaymentRows({ rows, onChange, due, methods, exact = true
                 const change = row.method === 'cash' && row.tendered ? toAmount(row.tendered) - toAmount(row.amount) : null;
                 return (
                     <div key={i} className="rounded-lg border border-stone-200 p-3">
-                        <div className="flex gap-2">
-                            <select className="input w-40 shrink-0" value={row.method} onChange={(e) => set(i, { method: e.target.value })} aria-label="Method">
+                        <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                            <select className="input w-full sm:w-40 sm:shrink-0" value={row.method} onChange={(e) => set(i, { method: e.target.value })} aria-label="Method">
                                 {Object.entries(methods).map(([key, label]) => (
                                     <option key={key} value={key}>
                                         {label}
@@ -29,7 +29,7 @@ export default function PaymentRows({ rows, onChange, due, methods, exact = true
                                 ))}
                             </select>
                             <input
-                                className="input text-right font-semibold"
+                                className="input min-w-0 flex-1 text-right font-semibold"
                                 inputMode="numeric"
                                 placeholder="Amount"
                                 value={row.amount}

@@ -45,6 +45,7 @@ class SaleController extends Controller
             'booking_id' => ['required_if:mode,room', 'nullable', 'exists:bookings,id'],
             'pos_customer_id' => ['nullable', 'exists:pos_customers,id'],
             'notes' => ['nullable', 'string', 'max:500'],
+            ...$this->usdRateRules(),
             ...$this->paymentRules(required: $request->input('mode') === 'pay'),
         ]);
 
@@ -57,14 +58,20 @@ class SaleController extends Controller
             payments: $data['mode'] === 'pay' ? $data['payments'] : [],
             chargeTo: $data['mode'] === 'room' ? Booking::find($data['booking_id']) : null,
             notes: $data['notes'] ?? null,
+            usdRate: isset($data['usd_rate']) ? (float) $data['usd_rate'] : null,
         );
 
-        $message = $data['mode'] === 'room'
-            ? "Bill {$bill->number} charged to {$bill->booking->name}'s room."
-            : "Bill {$bill->number} paid.";
+        // Charged to a room: nothing to hand the guest now, so no receipt is printed; the till
+        // stays on New sale for the next order. The bill shows on the room bill and in Recent bills.
+        if ($data['mode'] === 'room') {
+            $cottage = $bill->booking->cottage?->name;
+
+            return redirect()->route('admin.pos.sale')
+                ->with('success', "Bill {$bill->number} charged to {$bill->booking->name}'s room".($cottage ? " ({$cottage})" : '').'.');
+        }
 
         // print=1 has the receipt page send the slip to the printer once, as soon as it opens.
-        return redirect()->route('admin.pos.bills.receipt', [$bill, 'print' => 1])->with('success', $message);
+        return redirect()->route('admin.pos.bills.receipt', [$bill, 'print' => 1])->with('success', "Bill {$bill->number} paid.");
     }
 
     /** Guests staying now, for "charge to room". */

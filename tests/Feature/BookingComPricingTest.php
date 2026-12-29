@@ -32,11 +32,17 @@ class BookingComPricingTest extends TestCase
 
     private function walkIn(array $overrides = [], array $headers = []): TestResponse
     {
+        // The rate is given per cottage row.
+        $room = ['cottage_id' => $this->cottage->id, 'guests' => 2];
+        if (array_key_exists('rate_per_night', $overrides)) {
+            $room['rate_per_night'] = $overrides['rate_per_night'];
+            unset($overrides['rate_per_night']);
+        }
+
         return $this->actingAs($this->cashier)->withHeaders($headers)->post(route('admin.pos.rooms.walk-in'), [
-            'cottage_id' => $this->cottage->id,
+            'rooms' => [$room],
             'check_in' => today()->toDateString(),
             'check_out' => today()->addDays(2)->toDateString(),
-            'guests' => 2,
             'name' => 'Walk In',
             'phone' => '0771234567',
             'check_in_now' => false,
@@ -58,7 +64,7 @@ class BookingComPricingTest extends TestCase
 
     public function test_booking_com_booking_needs_a_rate(): void
     {
-        $this->walkIn(['source' => 'booking_com'])->assertSessionHasErrors('rate_per_night');
+        $this->walkIn(['source' => 'booking_com'])->assertSessionHasErrors('rooms.0.rate_per_night');
         $this->assertSame(0, Booking::count());
     }
 

@@ -185,4 +185,65 @@ class PosBillingTest extends TestCase
                 ->where('byItem.0.description', 'Rice & Curry')
                 ->where('byCategory.0.category', 'Food'));
     }
+
+    public function test_a_manual_item_is_billed_as_typed_and_keeps_no_stock(): void
+    {
+        $this->sale([
+            'cart' => [['id' => $this->tea->id, 'quantity' => 1], ['name' => 'Birthday cake', 'price' => 4000, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 4250]],
+        ])->assertSessionHasNoErrors();
+
+        $line = Bill::first()->items()->where('description', 'Birthday cake')->first();
+        $this->assertNull($line->pos_item_id);
+        $this->assertSame(4000, $line->line_total);
+        $this->assertSame(4250, Bill::first()->total);
+        $this->assertDatabaseCount('pos_stock_movements', 0);
+
+        // Reports list it by its name, under no category.
+        $this->get(route('admin.pos.reports'))
+            ->assertInertia(fn ($page) => $page
+                ->where('byItem.0.description', 'Birthday cake')
+                ->where('byCategory.0.category', 'Uncategorised'));
+    }
+
+    public function test_a_manual_item_needs_a_name_and_a_price(): void
+    {
+        $this->sale(['cart' => [['quantity' => 1, 'price' => 100]]])->assertSessionHasErrors('cart.0.id');
+        $this->sale(['cart' => [['name' => 'Taxi', 'quantity' => 1]]])->assertSessionHasErrors('cart.0.price');
+        $this->assertSame(0, Bill::count());
+    }
+
+    public function test_charging_to_a_room_stays_on_the_till_without_printing(): void
+    {
+        $booking = $this->checkedInBooking();
+
+        $this->sale(['mode' => 'room', 'booking_id' => $booking->id, 'payments' => []])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.pos.sale'));
+
+        $this->assertSame(Bill::STATUS_CHARGED, Bill::first()->status);
+    }
+
+    public function test_room_bill_items_can_take_another_price_and_manual_items(): void
+    {
+        $this->actingAs($this->admin)->post(route('admin.pos.rooms.walk-in'), [
+            'rooms' => [['cottage_id' => Cottage::factory()->create(['price_per_night' => 8000])->id, 'guests' => 2]],
+            'check_in' => today()->toDateString(),
+            'check_out' => today()->addDay()->toDateString(),
+            'name' => 'Nimal', 'phone' => '0770000000', 'check_in_now' => true,
+        ])->assertSessionHasNoErrors();
+        $booking = Booking::first();
+
+        $this->post(route('admin.pos.folio.items.store', $booking), ['cart' => [
+            ['id' => $this->rice->id, 'quantity' => 2, 'price' => 1200],
+            ['name' => 'Airport taxi', 'price' => 6000, 'quantity' => 1],
+        ]])->assertSessionHasNoErrors();
+
+        $folio = $booking->fresh()->folio;
+        $rice = $folio->items()->where('pos_item_id', $this->rice->id)->first();
+        $this->assertSame(1200, $rice->unit_price);
+        $this->assertSame(1500, $rice->list_price);
+        $this->assertNull($folio->items()->where('description', 'Airport taxi')->first()->pos_item_id);
+        $this->assertSame(8000 + 2400 + 6000, $folio->total);
+    }
 }

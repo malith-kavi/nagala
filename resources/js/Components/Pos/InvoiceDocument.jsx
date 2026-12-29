@@ -3,24 +3,25 @@ import { SocialIcon } from '@/Components/Site/SocialIcons';
 import { formatDate, formatLKR } from '@/lib/format';
 import { usePage } from '@inertiajs/react';
 import { Phone } from 'lucide-react';
+import { formatUSD, toUsd } from './UsdRate';
 
 /** The room bill as an A4 invoice sheet: shown on the invoice page and in the room bill's invoice pop-up. */
-export default function InvoiceDocument({ booking, folio, chargedBills, methods }) {
+export default function InvoiceDocument({ booking, folio, stays = [], chargedBills, summary, methods }) {
     const { settings } = usePage().props;
+    // Every cottage on the bill: more than one when the guest booked several together.
+    const cottages = stays.length ? stays.map((s) => s.cottage).filter(Boolean).join(', ') : booking.cottage?.name;
+    const guests = stays.length ? stays.reduce((t, s) => t + s.guests, 0) : booking.guests;
     const lines = [
         ...folio.items.filter((l) => l.kind === 'room'),
-        ...chargedBills.map((b) => ({
-            id: `b${b.id}`,
-            description: `Restaurant bill ${b.number} (${formatDate(b.created_at)})`,
-            quantity: 1,
-            unit_price: b.total,
-            line_total: b.total,
-        })),
+        // Breakfasts and dinners charged to the room, item by item.
+        ...chargedBills.flatMap((b) =>
+            b.items.map((i) => ({ ...i, id: `m${i.id}`, date: formatDate(b.created_at, { day: 'numeric', month: 'short' }) })),
+        ),
         ...folio.items.filter((l) => l.kind !== 'room'),
     ];
 
     return (
-        <div className="mx-auto max-w-[210mm] bg-white p-10 text-sm text-stone-900 shadow-sm ring-1 ring-stone-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
+        <div className="mx-auto max-w-[210mm] bg-white p-5 text-sm sm:p-10 text-stone-900 shadow-sm ring-1 ring-stone-200 print:max-w-none print:p-0 print:shadow-none print:ring-0">
             <header className="flex items-start justify-between gap-6 border-b border-stone-300 pb-6">
                 <div>
                     <ApplicationLogo className="mb-2 h-20" />
@@ -46,7 +47,7 @@ export default function InvoiceDocument({ booking, folio, chargedBills, methods 
                 </div>
             </header>
 
-            <section className="grid grid-cols-2 gap-6 py-6">
+            <section className="grid gap-6 py-6 sm:grid-cols-2">
                 <div>
                     <p className="text-xs font-semibold uppercase text-stone-500">Guest</p>
                     <p className="font-medium">{booking.name}</p>
@@ -56,12 +57,12 @@ export default function InvoiceDocument({ booking, folio, chargedBills, methods 
                 <div>
                     <p className="text-xs font-semibold uppercase text-stone-500">Stay</p>
                     <p className="font-medium">
-                        {booking.cottage?.name}
+                        {cottages}
                         {booking.package ? ` · ${booking.package.name}` : ''}
                     </p>
                     <p className="text-stone-600">
                         {formatDate(booking.check_in)} – {formatDate(booking.check_out)} · {booking.nights} {booking.nights === 1 ? 'night' : 'nights'} ·{' '}
-                        {booking.guests} {booking.guests === 1 ? 'guest' : 'guests'}
+                        {guests} {guests === 1 ? 'guest' : 'guests'}
                     </p>
                     {booking.external_reference && <p className="text-stone-600">Booking.com ref {booking.external_reference}</p>}
                 </div>
@@ -79,7 +80,15 @@ export default function InvoiceDocument({ booking, folio, chargedBills, methods 
                 <tbody className="divide-y divide-stone-100">
                     {lines.map((l) => (
                         <tr key={l.id}>
-                            <td className="py-2">{l.description}</td>
+                            <td className="py-2">
+                                {l.description}
+                                {l.date && <span className="text-xs text-stone-500"> · {l.date}</span>}
+                                {l.kind === 'room' && l.list_price > l.unit_price && (
+                                    <span className="block text-xs text-stone-500">
+                                        {formatLKR(l.list_price)} less discount {formatLKR(l.list_price - l.unit_price)}
+                                    </span>
+                                )}
+                            </td>
                             <td className="py-2 text-right">{l.quantity}</td>
                             <td className="py-2 text-right">{l.unit_price.toLocaleString('en-LK')}</td>
                             <td className="py-2 text-right">{l.line_total.toLocaleString('en-LK')}</td>
@@ -88,26 +97,23 @@ export default function InvoiceDocument({ booking, folio, chargedBills, methods 
                 </tbody>
             </table>
 
-            <div className="ml-auto mt-4 w-72 space-y-1">
-                <Line label="Subtotal" value={formatLKR(folio.subtotal)} />
-                {folio.discount_amount > 0 && (
-                    <Line
-                        label={`Discount${folio.discount_type === 'percent' ? ` (${folio.discount_value}%)` : ''}`}
-                        value={`− ${formatLKR(folio.discount_amount)}`}
-                    />
+            <div className="ml-auto mt-4 w-full max-w-72 space-y-1">
+                <Line label="Subtotal" value={formatLKR(summary.subtotal)} />
+                {summary.service_charge_amount > 0 && (
+                    <Line label={`Service charge (${summary.service_charge_rate}%, food)`} value={formatLKR(summary.service_charge_amount)} />
                 )}
-                {folio.service_charge_amount > 0 && (
-                    <Line label={`Service charge (${folio.service_charge_rate}%)`} value={formatLKR(folio.service_charge_amount)} />
-                )}
-                <Line label="Total" value={formatLKR(folio.total)} bold />
+                {summary.discount_amount > 0 && <Line label="Discount" value={`− ${formatLKR(summary.discount_amount)}`} />}
+                <Line label="Total" value={formatLKR(summary.total)} bold />
+                {folio.usd_rate > 0 && <Line label={`USD at ${Number(folio.usd_rate)}`} value={formatUSD(toUsd(summary.total, folio.usd_rate))} />}
                 {folio.payments.map((p) => (
                     <Line
                         key={p.id}
-                        label={`Paid · ${methods[p.method] ?? p.method} · ${formatDate(p.created_at, { day: 'numeric', month: 'short' })}`}
+                        label={`${p.is_advance ? 'Advance' : 'Paid'} · ${methods[p.method] ?? p.method} · ${formatDate(p.created_at, { day: 'numeric', month: 'short' })}`}
                         value={`− ${formatLKR(p.amount)}`}
                     />
                 ))}
-                <Line label="Balance due" value={formatLKR(folio.balance)} bold />
+                <Line label="Balance due" value={formatLKR(summary.balance)} bold />
+                {folio.usd_rate > 0 && summary.balance > 0 && <Line label="" value={formatUSD(toUsd(summary.balance, folio.usd_rate))} />}
             </div>
 
             {settings.bill_bank_details && (
